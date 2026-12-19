@@ -6,7 +6,7 @@
 
 ## 先在本地试用
 
-在仓库根目录打开 PowerShell。建议使用 PowerShell 7.4 或更高版本、Node.js 24。无需安装 npm 依赖，也不用提供模型密钥。
+在仓库根目录打开 PowerShell。建议使用 PowerShell 7.4 或更高版本、Node.js 24 和 Git。无需安装 npm 依赖，也不用提供模型密钥。
 
 ```powershell
 ./scripts/Test-Harness.ps1 -Offline
@@ -47,6 +47,7 @@ node scripts/dispatch.mjs --demo
 - [使用与维护](HARNESS.md)涵盖任务澄清、按领域选择风格、交接和卸载。
 - [多模型调度](DISPATCH.md)说明复核、调用预算和数据范围。示例模型默认禁用，真实请求需另外配置和授权。
 - [记录与复盘](LEARNING.md)介绍如何用失败样本和对照题验证规则改动，默认不设置定时任务。
+- [开源同步](PUBLISH.md)介绍如何筛选公开文件、先看差异再推送。默认关闭，安装共享技能不会启用发布。
 - [知识库](knowledge/README.md)提供架构、技术决策和故障记录的写法。
 
 采用 [MIT 许可证](LICENSE)。

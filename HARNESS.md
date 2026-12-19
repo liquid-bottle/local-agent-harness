@@ -94,7 +94,7 @@ node "$H/scripts/learn.mjs" report
 
 ## 检查这套约定
 
-在项目根目录用 PowerShell 7 运行。完整测试另用 Node.js，已在 Node 24 验证，无需 npm 安装依赖。
+在项目根目录用 PowerShell 7 运行。完整测试另用 Node.js 和 Git，已在 Node 24 验证，无需 npm 安装依赖。发布测试只使用临时的本地 Git 仓库。
 
 ```powershell
 # 先列出标题，具体内容按需查看
@@ -111,6 +111,10 @@ node "$H/scripts/learn.mjs" report
 [测试入口](tests/Run.ps1) 加 `-Offline` 可跳过真实 Codex 清单检查，保留本地回归测试。只查配置用 [Test-Harness.ps1](scripts/Test-Harness.ps1)。它检查共享规则的导入、文档中的本地行内链接、Codex 入口出现次数，以及技能清单指向的实际文件。它不判断具体问题有没有选对技能。改提示词或技能时，在隔离副本里用自然说法试一次，再换一种说法，并试一个容易误判的反例。
 
 用 [行为评估](evals/README.md) 查看真实请求和判定标准。可以拿“只给我排查顺序”和“直接告诉我少了哪一行”做一组对照，检查助手会不会一律交计划。跨会话的记忆行为可用 M01 到 M04 连续检查。
+
+技能入口检查还会核对名称长度、连字符、重复字段和描述上限，参照 [Agent Skills 规范](https://agentskills.io/specification)和[参考校验器](https://github.com/agentskills/agentskills/blob/main/skills-ref/src/skills_ref/validator.py)。支持仓库常用的简明写法，复杂 YAML 仍需用目标客户端验证。
+
+维护者可单独启用[开源同步](PUBLISH.md)。从本项目调用通用工具、读取记忆、运行测试或更新本地笔记都不会自行推送。
 
 ## 哪些做法来自哪里
 

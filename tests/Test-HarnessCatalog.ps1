@@ -14,10 +14,11 @@ $passed = 0
 function Test-CatalogCase {
     param(
         [string] $Case, [string] $Path, [string] $ErrorPattern,
-        [string] $Description = '示例技能', [string] $SkillName = 'demo', [string] $OtherEntries
+        [string] $Description = '示例技能', [string] $SkillName = 'demo', [string] $OtherEntries,
+        [string] $HeaderName = 'demo'
     )
 
-    Set-Content -LiteralPath $skill -Value "---`nname: demo`ndescription: $Description`n---`n示例"
+    Set-Content -LiteralPath $skill -Value "---`nname: $HeaderName`ndescription: $Description`n---`n示例"
     # 只替代外部命令，配置检查和 JSON 解析都走实际入口。
     $LASTEXITCODE = 0
     function codex {
@@ -54,7 +55,7 @@ try {
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $runner), (Split-Path -Parent $skill) -Force
     Copy-Item -LiteralPath $source -Destination $runner
     Set-Content -LiteralPath (Join-Path $sample 'AGENTS.md') -Value $body
-    $guides = 'HARNESS.md', 'COLLABORATION.md', 'DISPATCH.md', 'LEARNING.md', 'evals/README.md'
+    $guides = 'README.md', 'HARNESS.md', 'COLLABORATION.md', 'DISPATCH.md', 'LEARNING.md', 'PUBLISH.md', 'evals/README.md'
     $null = New-Item -ItemType Directory -Path (Join-Path $sample 'evals')
     foreach ($guide in $guides) {
         $target = if ($guide -like 'evals/*') { '../AGENTS.md' } else { 'AGENTS.md' }
@@ -78,6 +79,25 @@ try {
     }
     Test-CatalogCase '引号内的井号' $skill -Description '" #123 查询"'
     Test-CatalogCase '多行描述' $skill -Description ">-`n  示例第一行`n  示例第二行"
+    Test-CatalogCase '描述正文中的同名字段' $skill -Description "|`n  name: 说明`n  description: 示例"
+    Test-CatalogCase '名称规范化后相同' $skill -HeaderName '"ｄｅｍｏ" # 全角'
+    Test-CatalogCase '两个名称字段' $skill 'name 重复' -HeaderName "demo`nname : demo"
+    Test-CatalogCase '引用键重复' $skill 'description 重复' -Description "示例`n'description': 第二份"
+    Test-CatalogCase '顶层字段与子键独立' $skill -Description "示例`nmetadata:`n  name: demo"
+    Test-CatalogCase '名称缺失' $skill '1 到 64' -HeaderName ''
+    Test-CatalogCase '名称超长' $skill '1 到 64' -HeaderName ('字' * 65)
+    foreach ($bad in '-demo', 'demo-', 'de--mo') {
+        Test-CatalogCase "连字符位置 $bad" $skill '首尾或连续' -HeaderName $bad
+    }
+    foreach ($bad in 'Demo', 'de_mo', 'de mo', 'demo🙂') {
+        Test-CatalogCase "非法名称 $bad" $skill '只允许' -HeaderName $bad
+    }
+    $limit = ('字' * 1023) + '🙂'
+    Test-CatalogCase '描述按码点计算' $skill -Description $limit
+    Test-CatalogCase '描述超长' $skill '1024' -Description ($limit + '字')
+    Test-CatalogCase '普通描述换行后超长' $skill '1024' -Description "$limit`n  续行"
+    Test-CatalogCase '多行描述超长' $skill '1024' -Description ">-`n  $limit`n  续行"
+    Test-CatalogCase '缩进不算入多行描述长度' $skill -Description (">-`n  " + ('甲' * 510) + "`n  " + ('乙' * 513))
 
     foreach ($file in @('CLAUDE.md', 'GEMINI.md') + $guides) {
         $path = Join-Path $sample $file
@@ -91,6 +111,14 @@ try {
         }
         Set-Content -LiteralPath $path -Value $original -NoNewline
     }
+    # 换用真实的长目录名，核对目录匹配与字符数同时生效。
+    $long = ('字' * 61) + '-9𠀀'
+    $folder = Join-Path $skillRoot $long
+    $null = New-Item -ItemType Directory -Path $folder
+    Set-Content -LiteralPath (Join-Path $folder 'SKILL.md') -Value "---`nname: $long`ndescription: 说明`n---`n示例"
+    Add-Content -LiteralPath (Join-Path $sample 'AGENTS.md') -Value "[长名称](.agents/skills/$long/SKILL.md)"
+    $null = & $runner -Offline
+    $passed++
     "配置检查回归通过，共 $passed 个用例。"
 } finally {
     $target = (Resolve-Path -LiteralPath $sample).Path

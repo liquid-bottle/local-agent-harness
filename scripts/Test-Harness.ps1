@@ -19,10 +19,28 @@ function Get-HarnessLinks([System.IO.FileInfo] $File, [string] $Text) {
     }
 }
 
+function Assert-HarnessSkillName([string] $Name, [string] $Folder) {
+    # 与 Agent Skills 参考检查器一致，先做 NFKC 规范化，再按 Unicode 码点计数。
+    $normalized = $Name.Normalize([Text.NormalizationForm]::FormKC)
+    $chars = @($normalized.EnumerateRunes())
+    if (!$chars.Count -or $chars.Count -gt 64) { throw "$Folder 的 name 应为 1 到 64 个字符。" }
+    if ($normalized -cmatch '^-|-$|--') { throw "$Folder 的 name 不允许首尾或连续连字符。" }
+    foreach ($char in $chars) {
+        if ($char.Value -eq [char]'-' -or [Text.Rune]::IsNumber($char)) { continue }
+        if (![Text.Rune]::IsLetter($char) -or [Text.Rune]::IsUpper($char) -or
+            $char -cne [Text.Rune]::ToLowerInvariant($char)) {
+            throw "$Folder 的 name 只允许小写字母、无大小写之分的文字、数字和连字符。"
+        }
+    }
+    if (!$normalized.Equals($Folder.Normalize([Text.NormalizationForm]::FormKC))) {
+        throw "$Folder 的 name 与目录名不符。"
+    }
+}
+
 $body = [IO.File]::ReadAllText($agents.FullName).Replace("`r`n", "`n").Trim()
 if (!$body) { throw 'AGENTS.md 为空。' }
 $links = @(Get-HarnessLinks $agents $body)
-foreach ($document in 'HARNESS.md', 'COLLABORATION.md', 'DISPATCH.md', 'LEARNING.md', 'evals/README.md') {
+foreach ($document in 'README.md', 'HARNESS.md', 'COLLABORATION.md', 'DISPATCH.md', 'LEARNING.md', 'PUBLISH.md', 'evals/README.md') {
     $guide = Get-Item -LiteralPath (Join-Path $root $document)
     $null = Get-HarnessLinks $guide ([IO.File]::ReadAllText($guide.FullName))
 }
@@ -37,18 +55,35 @@ foreach ($skill in $skills) {
     $file = Get-Item -LiteralPath (Join-Path $skill.FullName 'SKILL.md')
     $text = [IO.File]::ReadAllText($file.FullName).Replace("`r`n", "`n")
     $header = [regex]::Match($text, '(?s)\A---\n(.*?)\n---(?:\n|$)').Groups[1].Value
-    $name = [regex]::Match($header, '(?m)^name:[ \t]*(.*)$').Groups[1].Value.Trim().Trim('"', "'")
+    # 仅识别顶层的简单键。缩进行可能是 metadata 的子键或描述正文。
+    $fields = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    $pattern = '(?m)^(?<q>[''"]?)(?<key>[\w-]+)\k<q>[ \t]*:[ \t]*(?<value>.*)(?<more>(?:\n(?:[ \t].*)?)*)'
+    foreach ($match in [regex]::Matches($header, $pattern)) {
+        $key = $match.Groups['key'].Value
+        if (!$fields.TryAdd($key, $match.Groups)) { throw "$($skill.Name) 的顶层字段 $key 重复。" }
+    }
+    foreach ($key in 'name', 'description') {
+        if (!$fields.ContainsKey($key)) { throw "$($skill.Name) 缺少 $key。" }
+    }
+    $name = ($fields['name']['value'].Value -replace '(?:^|[ \t]+)#.*$', '').Trim().Trim('"', "'").Trim()
+    Assert-HarnessSkillName $name $skill.Name
     # 区分引号内的井号与行尾注释。多行描述取缩进内容，单独的 | 或 > 仍算空值。
-    $field = [regex]::Match($header, '(?m)^description:[ \t]*(.*)((?:\n(?:[ \t].*)?)*)')
-    $description = $field.Groups[1].Value.Trim()
+    $field = $fields['description']
+    $description = $field['value'].Value.Trim()
     if ($description -match '^([''"])(.*)\1(?:[ \t]+#.*)?$') {
         $description = $Matches[2].Trim()
     } else {
         $description = ($description -replace '(?:^|[ \t]+)#.*$', '').Trim()
-        if ($description -match '^[>|][+-]?$') { $description = $field.Groups[2].Value.Trim() }
+        $continuation = ($field['more'].Value -replace '(?m)^[ \t]+', '').Trim()
+        if ($description -match '^[>|][+-]?$') {
+            $description = $continuation
+        } elseif ($continuation) {
+            $continuation = $continuation -replace '(?m)(?:^|[ \t]+)#.*$', ''
+            $description = "$description $continuation".Trim()
+        }
     }
-    if ($name -cne $skill.Name) { throw "$($file.FullName) 的 name 与目录名不符。" }
     if (!$description -or $description -match '^(?:null|~)$|^\[TODO:') { throw "$name 缺少有效的 description。" }
+    if (@($description.EnumerateRunes()).Count -gt 1024) { throw "$name 的 description 超过 1024 个字符。" }
     if ($file.FullName -notin $links) { throw "AGENTS.md 没有链接到 $name 的 SKILL.md。" }
     $null = Get-HarnessLinks $file $text
 }

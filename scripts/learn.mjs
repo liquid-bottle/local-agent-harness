@@ -10,7 +10,7 @@ const inHarness = relative(root,join(import.meta.dirname,'..')) === '';
 const home = join(root, '.harness');
 const dir = join(home, 'learning');
 const ledger = join(dir, 'state.json');
-const suites = 'config config-offline catalog context review knowledge skills capture note projects dispatch model-http learning rule-version'.split(' ');
+const suites = 'config config-offline catalog context review knowledge skills capture note projects dispatch model-http learning rule-version publish'.split(' ');
 const changes = ['add', 'edit', 'remove'];
 const now = new Date().toISOString();
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 20);

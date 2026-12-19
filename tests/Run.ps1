@@ -43,7 +43,7 @@ try {
     foreach ($part in 'Catalog','Context','Review','Knowledge','Skills','Capture','Note','Projects') {
         Invoke-HarnessSuite $part.ToLowerInvariant() (Join-Path $PSScriptRoot "Test-Harness$part.ps1")
     }
-    foreach ($id in 'dispatch','model-http','learning','rule-version') {
+    foreach ($id in 'dispatch','model-http','learning','rule-version','publish') {
         Invoke-HarnessSuite $id (Join-Path $PSScriptRoot "$id.test.mjs")
     }
 } finally {

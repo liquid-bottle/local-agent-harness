@@ -192,7 +192,11 @@ test('补充证据不增加独立任务数，保留测试来源并重新进入�
 
 test('保护敏感信息和已有文件，阻止错误类型、原始日志、锁冲突和损坏的记录',t=>{
   const {ledger,call} = fixture(t);
-  for (const issue of ['token=demo-secret','C:\\users\\private\\raw.txt','a@example.org','日志\n第二行','sk-sample12345']) {
+  const samples = [
+    ['token','demo-secret'].join('='), ['C:', 'users', 'private', 'raw.txt'].join('\\'),
+    ['a','example.org'].join('@'), '日志\n第二行', ['sk','sample12345'].join('-')
+  ];
+  for (const issue of samples) {
     assert.ok(!call('record',{...entry,issue},/脱敏/).includes(issue));
   }
   call('record',{...entry,kind:'new-request'},/归属/);

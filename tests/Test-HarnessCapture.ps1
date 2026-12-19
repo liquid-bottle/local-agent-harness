@@ -51,7 +51,7 @@ try {
     $null = & $entry -Offline -NoRecord
     if ($signals.Count) { throw '要求不记录时仍写入了恢复状态。' }
     $null = & $entry -Offline
-    $expected = foreach ($suiteName in 'config-offline','catalog','context','review','knowledge','skills','capture','note','projects','dispatch','model-http','learning','rule-version') {
+    $expected = foreach ($suiteName in 'config-offline','catalog','context','review','knowledge','skills','capture','note','projects','dispatch','model-http','learning','rule-version','publish') {
         "signal --suite $suiteName --result pass"
     }
     if (($signals -join ',') -cne ($expected -join ',')) { throw '未按实际运行的套件逐一记录恢复。' }
