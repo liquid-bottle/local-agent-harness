@@ -1,0 +1,52 @@
+# Local Agent Harness
+
+在多个项目中共用 AI 助手的工作方法，每个项目单独保存进度、约定和返工经验。面向使用中文的开发者和写作者。规则是 Markdown，工具用 PowerShell 和 Node.js 编写。
+
+比如周报要求工单号保留前导零，某一份需要英文。下次接手时，助手仍应保留 `0042`，语言则按新任务决定。项目换了时区就更新原来的约定，工具下线就把失效的说明移出检索。可以用[四次独立对话](evals/README.md#跨会话检查记忆)试试这个过程。
+
+## 先在本地试用
+
+在仓库根目录打开 PowerShell。建议使用 PowerShell 7.4 或更高版本、Node.js 24。无需安装 npm 依赖，也不用提供模型密钥。
+
+```powershell
+./scripts/Test-Harness.ps1 -Offline
+node scripts/dispatch.mjs --demo
+./tests/Run.ps1 -Offline -NoRecord
+```
+
+第一条核对规则和 9 个技能的入口。第二条演示如何发现报表中一行重复、一行缺失，全程使用预设回答。第三条运行本地回归。只想了解方法，可以从[工作约定](AGENTS.md)读起。
+
+## 让 Codex 在其他项目中使用
+
+先查看[入口模板](templates/CodexGlobal.md)。确定要让当前用户的 Codex 读取这些规则后，把仓库放在长期保留的位置。以下命令适用于已经初始化 Codex 用户目录的环境。
+
+```powershell
+# 在仓库根目录执行
+[IO.Directory]::CreateDirectory((Join-Path $HOME '.agents/skills')) | Out-Null
+./scripts/Install-Harness.ps1
+./scripts/Install-Harness.ps1 -Check
+```
+
+安装脚本在 Codex 用户目录创建 `AGENTS.md`，并把 `~/.agents/skills/harness` 联接到本仓库的技能目录。已有其他指令或同名入口时会停止。保留现有配置，核对模板后自行合并。安装后的指令引用本地仓库，更新代码前请检查变更。
+
+在目标项目新开对话即可。项目自己的约定优先。若已安装 Codex CLI，可在本仓库运行 `./tests/Test-HarnessProjects.ps1 -WithCodex`，用两个临时目录验证加载和隔离。其他客户端可按[协作指南](COLLABORATION.md)使用各自的项目入口。
+
+## 哪些内容会保留
+
+| 项目内的位置 | 用途 |
+| --- | --- |
+| `.harness/memory/` | 经核实、能影响后续工作的约定和事实 |
+| `.harness/tasks/` | 长任务的当前状态、验证证据和下一步 |
+| `.harness/closed/` | 已完成的任务，子目录 `memory/` 保存停用的记忆 |
+| `.harness/learning/` | 脱敏后的失败案例和复盘记录 |
+
+助手在工作期间按需维护这些文件。没有常驻进程，不扫描聊天历史。笔记是本地明文，目录隔离不能代替系统权限。请勿在笔记中保存密钥或个人资料。发布前仍需检查 Git 暂存区，忽略规则对已跟踪的文件无效。
+
+## 继续阅读
+
+- [使用与维护](HARNESS.md)涵盖任务澄清、按领域选择风格、交接和卸载。
+- [多模型调度](DISPATCH.md)说明复核、调用预算和数据范围。示例模型默认禁用，真实请求需另外配置和授权。
+- [记录与复盘](LEARNING.md)介绍如何用失败样本和对照题验证规则改动，默认不设置定时任务。
+- [知识库](knowledge/README.md)提供架构、技术决策和故障记录的写法。
+
+采用 [MIT 许可证](LICENSE)。

@@ -1,0 +1,3 @@
+interface:
+  display_name: "跨 AI 分工与独立复核"
+  short_description: "让不同助手依据同一版材料独立审查或分工，核对证据后再合并"

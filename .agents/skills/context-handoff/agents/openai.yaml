@@ -1,0 +1,3 @@
+interface:
+  display_name: "管理上下文与交接"
+  short_description: "处理长任务、上下文压缩和跨会话接手，只恢复当前工作需要的资料"

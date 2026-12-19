@@ -1,0 +1,29 @@
+{
+  "models": [
+    {
+      "id": "local-plan",
+      "provider": "ollama",
+      "model": "replace-with-local-model-a",
+      "roles": [
+        "plan",
+        "code",
+        "draft"
+      ],
+      "inputPerMillion": 0,
+      "outputPerMillion": 0,
+      "enabled": false
+    },
+    {
+      "id": "local-review",
+      "provider": "ollama",
+      "model": "replace-with-local-model-b",
+      "roles": [
+        "review",
+        "plan"
+      ],
+      "inputPerMillion": 0,
+      "outputPerMillion": 0,
+      "enabled": false
+    }
+  ]
+}

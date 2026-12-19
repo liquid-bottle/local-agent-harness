@@ -1,0 +1,3 @@
+interface:
+  display_name: "定位故障和性能问题"
+  short_description: "从复现样例或性能基线出发，逐步区分猜测并确认最早出错的位置"

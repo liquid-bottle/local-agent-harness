@@ -1,0 +1,3 @@
+interface:
+  display_name: "维护项目记忆"
+  short_description: "查找和更新本项目长期有效的偏好和事实，纠正过期记录或按要求忘记"

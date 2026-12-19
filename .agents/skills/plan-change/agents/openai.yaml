@@ -1,0 +1,3 @@
+interface:
+  display_name: "拆分复杂改动"
+  short_description: "把跨模块改动拆成可验证的步骤，明确依赖、并行分工和回退办法"

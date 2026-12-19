@@ -1,0 +1,3 @@
+interface:
+  display_name: "改好中文表达"
+  short_description: "根据读者和用途重写中文材料，保留作者的语气、事实与明确限制"
