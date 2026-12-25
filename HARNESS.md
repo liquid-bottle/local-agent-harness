@@ -2,6 +2,8 @@
 
 装好用户级入口后，在本机 Codex 打开目标项目，开始新对话。助手会主动判断哪些信息需要留到下次，可以直接说“接着做上次的导出”。日常工作无需从 Harness 目录启动，也不用向各仓库复制规则。
 
+查功能、限制和后续建议，见[功能清单](FEATURES.md)。
+
 ## 什么共用，什么分开
 
 用户级入口 `~/.codex/AGENTS.md` 引用这份 [工作约定](AGENTS.md)。`~/.agents/skills/harness` 只联接这里的技能目录。共用的内容包括整理需求、分领域风格、执行、协作和验收方法。已有的项目指令和模板继续生效。改公共正文或技能后开新对话使用。不要把单个项目的技术选型或业务约定写进公共文件。
@@ -16,8 +18,11 @@
 # $H 指向 Harness，当前目录是要检查的项目
 & "$H/scripts/Get-HarnessContext.ps1" -Kind memory
 & "$H/scripts/Get-HarnessContext.ps1" -Kind tasks
+& "$H/scripts/Get-HarnessContext.ps1" -Query '取件码' -Limit 3
 node "$H/scripts/learn.mjs" report
 ```
+
+`-Query` 按字面搜索当前项目在办任务和记忆的标题、正文，忽略大小写。每个匹配行只给一条短摘录和编号、行号，不读归档。默认给 5 条，可用 `-Limit` 设为 1 到 20。末条有 `NextSkip` 时用同样的查询加 `-Skip` 续查。期间有改动就从头查。只搜索单行，遇到超过 1 MiB 的单条记录会提示单独处理。摘录不代替原文，不能据此覆盖笔记。
 
 从别处调用笔记、知识库和复核单脚本时，可加 `-ProjectRoot` 指定目标项目的绝对目录。默认只认执行时的当前目录，不向上查找或回退到 Harness。没有 Git 的项目也一样。写入、更新和归档见 [笔记命令](scripts/Set-HarnessNote.ps1)。新建时不覆盖同名记录。已有条目先加 `-ForEdit` 核对全文，再带上 `-IfHash` 更新或归档。原文有变化就重读。超过 8000 个 UTF-16 单元时编辑读取会停止，避免据截断的预览改写。具体用法见[记忆管理](.agents/skills/project-memory/SKILL.md)。
 
@@ -49,6 +54,8 @@ node "$H/scripts/learn.mjs" report
 | “刚才说错了，只做桌面端” | 复查已改和正在改的部分，更新剩余步骤，保留其他限制 |
 
 整理发生在 Codex 处理请求时。没有安装拦截输入的程序，也不把你的原话另发给改写服务。
+
+比较材料时先查分母、统计范围和时点。只改指定部分时同时选一个不能变的对照。把笔记写成稿时，先保住事实和承诺的分寸。三种做法分别见[同口径比较](prompts/compare-evidence.md)、[局部修改](prompts/scoped-change.md)和[笔记成稿](prompts/rewrite.md)。每次只取需要的那一份。
 
 ## 同样是简洁，不同工作怎么取舍
 

@@ -5,7 +5,8 @@ param([switch] $Offline)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $agents = Get-Item -LiteralPath (Join-Path $root 'AGENTS.md')
-$skills = @(Get-ChildItem -LiteralPath (Join-Path $root '.agents/skills') -Directory)
+$skillRoot = Join-Path $root '.agents/skills'
+$skills = @(Get-ChildItem -LiteralPath $skillRoot -Directory)
 if (!$skills.Count) { throw '没有找到本地技能。' }
 
 function Get-HarnessLinks([System.IO.FileInfo] $File, [string] $Text) {
@@ -40,7 +41,7 @@ function Assert-HarnessSkillName([string] $Name, [string] $Folder) {
 $body = [IO.File]::ReadAllText($agents.FullName).Replace("`r`n", "`n").Trim()
 if (!$body) { throw 'AGENTS.md 为空。' }
 $links = @(Get-HarnessLinks $agents $body)
-foreach ($document in 'README.md', 'HARNESS.md', 'COLLABORATION.md', 'DISPATCH.md', 'LEARNING.md', 'PUBLISH.md', 'evals/README.md') {
+foreach ($document in 'README.md', 'FEATURES.md', 'HARNESS.md', 'COLLABORATION.md', 'DISPATCH.md', 'LEARNING.md', 'PUBLISH.md', 'evals/README.md') {
     $guide = Get-Item -LiteralPath (Join-Path $root $document)
     $null = Get-HarnessLinks $guide ([IO.File]::ReadAllText($guide.FullName))
 }
@@ -85,7 +86,20 @@ foreach ($skill in $skills) {
     if (!$description -or $description -match '^(?:null|~)$|^\[TODO:') { throw "$name 缺少有效的 description。" }
     if (@($description.EnumerateRunes()).Count -gt 1024) { throw "$name 的 description 超过 1024 个字符。" }
     if ($file.FullName -notin $links) { throw "AGENTS.md 没有链接到 $name 的 SKILL.md。" }
-    $null = Get-HarnessLinks $file $text
+    # 全局安装只链接技能目录。跨出该目录的相对链接在源目录有效，换项目后却可能指向别处。
+    foreach ($target in Get-HarnessLinks $file $text) {
+        $relative = [IO.Path]::GetRelativePath($skillRoot, $target)
+        if ([IO.Path]::IsPathRooted($relative) -or $relative -match '^\.\.(?:[/\\]|$)') {
+            throw "$name 的链接超出共享技能目录，请用 `$H/ 引用共用资料。"
+        }
+    }
+    foreach ($reference in [regex]::Matches($text, '\$H/([\w./-]+\.(?:md|ps1|mjs|json|yaml))\b')) {
+        $resource = $reference.Groups[1].Value
+        if ($resource -match '(?:^|/)\.\.?(?:/|$)|^/') { throw "$name 的共享资料路径无效。" }
+        if (!(Test-Path -LiteralPath (Join-Path $root $resource) -PathType Leaf)) {
+            throw "$name 引用的共享资料不存在 $resource"
+        }
+    }
 }
 
 "本地检查通过，已检查 $($skills.Count) 个技能及文档链接。"

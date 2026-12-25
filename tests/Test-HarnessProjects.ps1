@@ -30,6 +30,14 @@ function Test-ProjectPrompt([string] $LocalRule) {
     if ($prompt.Contains("private-$token") -or (!$LocalRule -and $prompt.Contains("rule-$token"))) {
         throw '启动时带入了其他项目的指令或主动注入了笔记。'
     }
+    # 从客户端列出的安装入口读技能，从共用指令指定的源目录取模板。当前项目不需要有 prompts 目录。
+    $brief = Get-Content -LiteralPath (Join-Path $installed.Skills 'task-brief/SKILL.md') -Raw
+    foreach ($template in 'compare-evidence','scoped-change','rewrite') {
+        $path = "prompts/$template.md"
+        if (!$brief.Contains("`$H/$path") -or !(Get-Content -LiteralPath (Join-Path $root $path) -Raw).StartsWith('# ')) {
+            throw "跨项目取用提示失败 $path"
+        }
+    }
     $developer = ($messages | Where-Object role -eq 'developer').content.text -join [char]10
     foreach ($skill in $skills) {
         $name = [regex]::Escape($skill.Name)

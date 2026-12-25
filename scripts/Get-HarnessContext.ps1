@@ -6,10 +6,23 @@ param(
     [ValidatePattern('\A[a-z0-9-]+\z', Options = 'None')]
     [string] $Id,
     [switch] $ForEdit,
+    [string] $Query,
+    [ValidateRange(1,20)][int] $Limit = 5,
+    [ValidateRange(0,2147483647)][int] $Skip = 0,
     [ValidateNotNullOrEmpty()][string] $ProjectRoot = $PWD.ProviderPath
 )
 
 $ErrorActionPreference = 'Stop'
+$search = $PSBoundParameters.ContainsKey('Query')
+if ($search) {
+    if ($ForEdit -or !$Query.Trim() -or $Query.Length -gt 120 -or $Query -match '[\r\n\x00]') {
+        throw '查询词须为 1 到 120 个单行字符，检索摘录不能与 -ForEdit 同用。'
+    }
+    $hits = [Collections.Generic.List[object]]::new()
+    $seen = 0L
+} elseif ($PSBoundParameters.ContainsKey('Limit') -or $PSBoundParameters.ContainsKey('Skip')) {
+    throw '请指定 -Query 再使用分页。'
+}
 if ($Id -and !$Kind) { throw '指定 -Id 时也要指定 -Kind tasks 或 -Kind memory。' }
 if ($ForEdit -and !$Id) { throw '编辑前请指定 -Kind 和 -Id，逐条核对原文。' }
 
@@ -33,6 +46,18 @@ function Get-HarnessTitle([IO.StreamReader] $Reader) {
     $line
 }
 
+function Get-HarnessExcerpt([string] $Text, [int] $Position, [int] $Length) {
+    if ($Text.Length -le 160) { return $Text }
+    $left = [Math]::Min($Text.Length - 160, [Math]::Max(0, $Position - ((160 - $Length) -shr 1)))
+    $right = $left + 160
+    if ($left -gt 0 -and [char]::IsLowSurrogate($Text[$left])) { $left-- }
+    if ($right -lt $Text.Length -and [char]::IsHighSurrogate($Text[$right - 1])) { $right++ }
+    $fragment = $Text.Substring($left, $right - $left)
+    if ($left -gt 0) { $fragment = '…' + $fragment }
+    if ($right -lt $Text.Length) { $fragment += '…' }
+    $fragment
+}
+
 $project = & (Join-Path $PSScriptRoot 'Resolve-HarnessRoot.ps1') -ProjectRoot $ProjectRoot
 $root = Join-Path $project '.harness'
 $kinds = if ($Kind) { $Kind } else { 'tasks', 'memory' }
@@ -50,10 +75,35 @@ foreach ($scope in $kinds) {
 
     foreach ($note in $notes) {
         Assert-HarnessPath $note
-        $reader = if ($ForEdit) {
+        if ($search -and $note.Length -gt 1MB) { throw "记录过大，请单独核对 $scope/$($note.Name)。" }
+        $reader = if ($ForEdit -or $search) {
             [IO.StreamReader]::new($note.FullName, [Text.UTF8Encoding]::new($false, $true))
         } else { $note.OpenText() }
         try {
+            if ($search) {
+                $number = 0
+                while ($null -ne ($line = $reader.ReadLine())) {
+                    $number++
+                    $at = $line.IndexOf($Query, [StringComparison]::OrdinalIgnoreCase)
+                    if ($at -lt 0) { continue }
+                    $seen++
+                    if ($seen -le $Skip) { continue }
+                    # 多看到一行才给出续查位置。最后一页恰好填满也无需空跑一次。
+                    if ($hits.Count -eq $Limit) {
+                        $hits[-1].NextSkip = $seen - 1
+                        return $hits
+                    }
+                    $hits.Add([pscustomobject]@{
+                        Kind = $scope
+                        Id = $note.BaseName
+                        Line = $number
+                        Excerpt = Get-HarnessExcerpt $line $at $Query.Length
+                        NextSkip = $null
+                    })
+                }
+                if ($Id) { return $hits }
+                continue
+            }
             if ($Id) {
                 $buffer = [char[]]::new($remaining)
                 $count = $reader.ReadBlock($buffer, 0, $remaining)
@@ -82,3 +132,4 @@ foreach ($scope in $kinds) {
 }
 
 if ($Id) { throw "找不到记录 .harness/$Kind/$Id.md" }
+if ($search) { $hits }

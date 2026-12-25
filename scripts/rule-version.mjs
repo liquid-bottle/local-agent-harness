@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 
 const root = dirname(import.meta.dirname);
 const limit = 256 * 1024;
-const docs = new Set(['AGENTS.md','HARNESS.md','COLLABORATION.md','DISPATCH.md',
+const docs = new Set(['AGENTS.md','README.md','FEATURES.md','HARNESS.md','COLLABORATION.md','DISPATCH.md',
   'LEARNING.md','evals/README.md','evals/cases.json']);
 const slug = s => typeof s === 'string' && s.length <= 64 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s)
   && !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(s);

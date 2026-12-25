@@ -15,10 +15,10 @@ function Test-CatalogCase {
     param(
         [string] $Case, [string] $Path, [string] $ErrorPattern,
         [string] $Description = '示例技能', [string] $SkillName = 'demo', [string] $OtherEntries,
-        [string] $HeaderName = 'demo'
+        [string] $HeaderName = 'demo', [string] $Content = '示例'
     )
 
-    Set-Content -LiteralPath $skill -Value "---`nname: $HeaderName`ndescription: $Description`n---`n示例"
+    Set-Content -LiteralPath $skill -Value "---`nname: $HeaderName`ndescription: $Description`n---`n$Content"
     # 只替代外部命令，配置检查和 JSON 解析都走实际入口。
     $LASTEXITCODE = 0
     function codex {
@@ -55,7 +55,7 @@ try {
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $runner), (Split-Path -Parent $skill) -Force
     Copy-Item -LiteralPath $source -Destination $runner
     Set-Content -LiteralPath (Join-Path $sample 'AGENTS.md') -Value $body
-    $guides = 'README.md', 'HARNESS.md', 'COLLABORATION.md', 'DISPATCH.md', 'LEARNING.md', 'PUBLISH.md', 'evals/README.md'
+    $guides = 'README.md', 'FEATURES.md', 'HARNESS.md', 'COLLABORATION.md', 'DISPATCH.md', 'LEARNING.md', 'PUBLISH.md', 'evals/README.md'
     $null = New-Item -ItemType Directory -Path (Join-Path $sample 'evals')
     foreach ($guide in $guides) {
         $target = if ($guide -like 'evals/*') { '../AGENTS.md' } else { 'AGENTS.md' }
@@ -65,6 +65,11 @@ try {
     Set-Content -LiteralPath (Join-Path $sample 'GEMINI.md') -Value '@./AGENTS.md'
 
     $missing = 'Codex 技能清单中缺少.*demo'
+    Test-CatalogCase '共享根目录下的资料' $skill -Content '查 `$H/FEATURES.md`'
+    Test-CatalogCase '共享资料缺失' $skill '共享资料不存在' -Content '查 `$H/prompts/missing.md`'
+    Test-CatalogCase '源目录存在但安装后失效' $skill '共享技能目录' -Content '[文档](../../../README.md)'
+    Test-CatalogCase '同一技能根下的相对链接' $skill -Content '[示例](../demo/SKILL.md)'
+    Test-CatalogCase '共享资料越界' $skill '共享资料路径' -Content '查 `$H/../outside.md`'
     Test-CatalogCase '别名指向其他目录' 'r1/demo/SKILL.md' $missing
     Test-CatalogCase '未知别名' 'r99/demo/SKILL.md' $missing
     Test-CatalogCase '路径正确但名称错误' $skill $missing -SkillName 'demo-other'

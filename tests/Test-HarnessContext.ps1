@@ -48,7 +48,7 @@ try {
     $null = New-Item -ItemType Directory -Path $other
     Push-Location -LiteralPath $other
     try {
-        if (@(& $lookup).Count) { throw '空项目读到了脚本目录或父项目的记录。' }
+        if (@(& $lookup).Count -or @(& $lookup -Query '报表').Count) { throw '空项目读到了脚本目录或父项目的记录。' }
         Assert-ContextError @{Kind = 'tasks'; Id = 'report'} '找不到记录'
         $otherTitle = '# 另一个项目'
         foreach ($name in 'tasks/report.md', 'memory/c.md') {
@@ -57,6 +57,8 @@ try {
             [IO.File]::WriteAllText($otherPath, $otherTitle)
         }
         if ((& $lookup -Kind tasks -Id report) -cne $otherTitle -or
+            @(& $lookup -Query '报表').Count -or
+            (& $lookup -ProjectRoot $work -Query '报表').Id -cne 'report' -or
             (& $lookup -Kind memory -Id c) -cne $otherTitle -or
             (& $lookup -Kind tasks -Id report -ProjectRoot $work) -cne $body -or
             (& $lookup -Kind memory -Id c -ProjectRoot $work) -cne "$title`n正文") {
@@ -79,6 +81,39 @@ try {
         throw '正文截断时拆开了代理对或缺少提示。'
     }
 
+    # 标题没提时区，关键字在旧预览上限之后。只取命中位置，既不泄漏相邻行，也不把内容当正则。
+    $otherNote = Join-Path $memory 'weekly.md'
+    $long = ('😀' * 4600) + 'UTC+8' + ('🙂' * 150)
+    $sample = "# 周报`r`n旁边的未命中内容`r`n$long`r`nutc+8 同行再写 UTC+8`r`nUTC+8 末行"
+    [IO.File]::WriteAllText($otherNote,$sample)
+    [IO.File]::WriteAllText($task,"# 任务`nUTC+8")
+    $before = (Get-FileHash -LiteralPath $otherNote).Hash
+    $one = @(& $lookup -Query 'UTC+8' -Kind memory -Limit 2)
+    if ($one.Count -ne 2 -or $one[0].Kind -ne 'memory' -or $one[0].Id -cne 'weekly' -or
+        $one[0].Line -ne 3 -or $one[0].Excerpt.Length -gt 180 -or !$one[0].Excerpt.Contains('UTC+8') -or
+        $one[1].Line -ne 4 -or $one[1].NextSkip -ne 2 -or ($one.Excerpt -join '') -match '未命中') {
+        throw '命中位置、长度、字面匹配或分页错误。'
+    }
+    $null = [Text.UTF8Encoding]::new($false,$true).GetBytes($one[0].Excerpt)
+    $last = @(& $lookup -Kind memory -Id weekly -Query 'UTC+8' -Skip $one[1].NextSkip -Limit 1)
+    if ($last.Count -ne 1 -or $last[0].Line -ne 5 -or $null -ne $last[0].NextSkip) { throw '最后一页缺失或重复。' }
+    $hits = @(& $lookup -Query 'UTC+8')
+    if ($hits.Count -ne 4 -or $hits[0].Kind -ne 'tasks' -or @(& $lookup -Query '归档').Count -or
+        @(& $lookup -Kind memory -Id weekly -Query '没有的词').Count -or
+        $before -ne (Get-FileHash -LiteralPath $otherNote).Hash) { throw '检索范围或只读性错误。' }
+    Assert-ContextError @{Query = '   '} '查询'
+    Assert-ContextError @{Query = 'a'; Id = 'a'; Kind = 'memory'; ForEdit = $true} '查询'
+    Assert-ContextError @{Limit = 3} '请指定'
+    Assert-ContextError @{Query = 'a'; Limit = 0} 'ParameterArgumentValidationError'
+    Assert-ContextError @{Query = 'a'; Skip = -1} 'ParameterArgumentValidationError'
+    Assert-ContextError @{Query = 'a'; Id = 'missing'; Kind = 'memory'} '找不到记录'
+    Assert-ContextError @{Query = "两`n行"} '查询'
+    Assert-ContextError @{Query = ('字' * 121)} '查询'
+    $oversize = Join-Path $memory 'huge.md'
+    [IO.File]::WriteAllText($oversize,('x' * (1MB + 1)))
+    Assert-ContextError @{Query = 'x'; Kind = 'memory'} '记录过大'
+    if ((& $lookup -Kind tasks -Query 'UTC+8').Id -ne 'report') { throw '指定任务范围时读取了记忆。' }
+
     Assert-ContextError @{Kind = 'tasks'; Id = 'old'} '找不到记录'
     Assert-ContextError @{Id = 'report'} '指定 -Id'
     Assert-ContextError @{Kind = 'closed'} 'ParameterArgumentValidationError'
@@ -92,4 +127,4 @@ try {
     }
     Remove-Item -LiteralPath $resolved -Recurse -Force
 }
-'记录检索测试通过，已核对不同项目的同名记忆、任务和空项目。'
+'记录检索测试通过，已核对项目隔离、长行摘录、分页、只读和空项目。'

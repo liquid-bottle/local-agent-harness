@@ -208,7 +208,7 @@ test('通过真实适配器传递候选文本、隔离凭据、累计两次用�
   const {task,config} = sample();
   config.models[1].provider = 'anthropic';
   config.models[1].outputPerMillion = 3;
-  const env = {OPENAI_API_KEY:'fake-first', ANTHROPIC_API_KEY:'fake-second'};
+  const env = {OPENAI_API_KEY:'fake-a', ANTHROPIC_API_KEY:'fake-b'};
   const requests = [];
   const candidate = '一行文本\n"普通引号"和中文，保留编号 07';
   t.mock.method(globalThis,'fetch',async (url,options) => {
@@ -228,7 +228,136 @@ test('通过真实适配器传递候选文本、隔离凭据、累计两次用�
   assert.equal(report.status,'complete');
   assert.equal(report.totalUSD,0.00046);
   assert.equal(report.results[0].outputId,report.results[1].reviewOf);
-  assert.deepEqual(requests.map(r => r.key),['Bearer fake-first','Bearer fake-second']);
+  assert.deepEqual(requests.map(r => r.key),['Bearer fake-a','Bearer fake-b']);
   assert.ok(requests[1].body.messages[0].content.includes(JSON.stringify(candidate)));
+  assert.ok(!JSON.stringify(report).includes('fake-'));
+});
+
+function refinement() {
+  const s = sample();
+  Object.assign(s.task, {kind:'draft',workflow:'refine',checks:['工单编号不变','交付时间保留不确定性']});
+  s.task.budget.maxCalls = 3;
+  return s;
+}
+const draft = '工单 007 明天交付。';
+const ok = {id:1,status:'pass',evidence:'007'};
+const change = {id:2,status:'revise',evidence:'明天交付',fix:'恢复预计时间，不承诺交付。'};
+const feedback = (...checks) => JSON.stringify({checks});
+
+test('仅显式 refine 可预留三次，不为次数、单价或复核角色降级', () => {
+  const s = refinement();
+  const plan = () => planDispatch(s.task,s.config,keys);
+  assert.deepEqual(plan().steps.map(x=>x.role),['draft','review','draft']);
+  assert.equal(plan().steps[2].condition,'revise');
+  const estimate = plan().estimatedUSD;
+  s.task.budget.maxUSD = estimate - 0.000001;
+  assert.equal(plan().status,'blocked');
+  s.task.budget.maxUSD = estimate;
+  assert.equal(plan().status,'ready');
+  s.task.budget.maxCalls = 2;
+  assert.equal(plan().status,'blocked');
+  s.task.budget.maxCalls = 3;
+  s.task.kind = 'review';
+  assert.equal(plan().status,'blocked');
+  s.task.workflow = 'auto';
+  assert.throws(plan,/预算/);
+});
+
+test('有证据才把需要修订的条款带回原作者，产物仍待实际验证', async () => {
+  const s = refinement();
+  const prompts = [];
+  const answers = [draft,feedback(ok,change),'工单 007 预计明天交付。'];
+  const result = await run(s,r=>{
+    prompts.push(JSON.parse(r.prompt.split('\n').at(-1)));
+    return reply(r,{text:answers[prompts.length-1]});
+  });
+  assert.equal(result.status,'complete');
+  assert.equal(result.calls,3);
+  assert.equal(result.knownUSD,0.0006);
+  assert.equal(result.results[0].id,result.results[2].id);
+  assert.notEqual(result.results[0].id,result.results[1].id);
+  assert.equal(result.results[1].reviewOf,result.results[0].outputId);
+  assert.equal(result.results[2].revisionOf,result.results[0].outputId);
+  assert.equal(result.results[2].feedbackFrom,result.results[1].outputId);
+  assert.deepEqual(prompts[2].feedback,[change]);
+  assert.equal(prompts[2].candidate,draft);
+  assert.deepEqual(prompts[2].constraints,s.task.constraints);
+  assert.equal(prompts[0].feedback,undefined);
+  assert.deepEqual(result.candidate,{step:3,outputId:result.results[2].outputId,needsVerification:true});
+});
+
+test('复核全部通过时只用两次。缺证据、错位、伪引用或格式异常都不能触发修订', async () => {
+  const pass = {id:2,status:'pass',evidence:'明天交付'};
+  const unknown = {id:1,status:'unknown',evidence:'缺原始记录'};
+  for (const [review,expected] of [
+    [feedback(ok,pass),'complete'],[feedback(unknown,change),'inconclusive'],
+    [feedback(ok),'inconclusive'],[feedback(change,ok),'inconclusive'],
+    [feedback(ok,{...change,evidence:'不存在的原文'}),'inconclusive'],
+    [feedback(ok,{...change,fix:' '}),'inconclusive'],
+    [feedback(ok,{...change,command:'额外动作'}),'inconclusive'],
+    [feedback(ok,{...change,status:'send'}),'inconclusive'],
+    ['同意修改','inconclusive'],['null','inconclusive']
+  ]) {
+    let calls = 0;
+    const result = await run(refinement(),r=>reply(r,{text:calls++ === 0 ? draft : review}));
+    assert.equal(result.status,expected);
+    assert.equal(calls,2);
+    if (expected === 'complete') assert.equal(result.candidate.step,1);
+    else assert.equal(result.candidate,undefined);
+  }
+});
+
+test('复核身份重叠、费用不明、反馈太大或修订作者变化时保留已有结果，不自动重试', async () => {
+  for (const [at,overrides,status] of [
+    [2,{model:'M0'},'unconfirmed'],[2,{outputTokens:null},'unmetered'],
+    [2,{text:feedback(ok,{...change,fix:'修改'.repeat(40000)})},'stopped'],
+    [3,{model:'m1'},'unconfirmed'],[3,{outputTokens:101},'overrun']
+  ]) {
+    let count = 0;
+    const result = await run(refinement(),r=>reply(r,{
+      text:++count===2 ? feedback(ok,change) : draft, ...(count===at ? overrides : {})
+    }));
+    assert.equal(result.status,status);
+    assert.equal(count,at);
+    assert.equal(result.results[0].text,draft);
+    assert.equal(result.candidate,undefined);
+  }
+});
+
+test('条件修订示例离线执行，不与真实任务参数混用', () => {
+  const cli = ['scripts/dispatch.mjs','--demo-refine'];
+  const opts = {cwd:new URL('../',import.meta.url),encoding:'utf8'};
+  const report = JSON.parse(execFileSync(process.execPath,cli,opts));
+  assert.equal(report.simulation,true);
+  assert.equal(report.candidate.step,3);
+  assert.equal(report.status,'complete');
+  assert.equal(spawnSync(process.execPath,[...cli,'--task','ignored'],opts).status,1);
+});
+
+test('真实请求适配器按作者、复核者、作者顺序回传，只把修订项交回，反馈不触发工具', async t => {
+  const {task,config} = refinement();
+  task.material = '原始说明：预计明天交付，编号不变。';
+  const requests = [];
+  const response = [draft,feedback(ok,change),'工单 007 预计明天交付。'];
+  t.mock.method(globalThis,'fetch',async (url,options) => {
+    const {model,messages,tools} = JSON.parse(options.body);
+    assert.equal(tools,undefined);
+    assert.equal(messages.length,1);
+    requests.push({url,model,authorization:options.headers.Authorization,
+      payload:JSON.parse(messages[0].content.split('\n').at(-1))});
+    return Response.json({model,usage:{prompt_tokens:100,completion_tokens:50},
+      choices:[{finish_reason:'stop',message:{role:'assistant',content:response[requests.length-1]}}]});
+  });
+  const plan = planDispatch(task,config,keys);
+  assert.equal(requests.length,0);
+  const report = await runDispatch(task,config,plan.id,{env:keys});
+  assert.equal(report.status,'complete');
+  assert.deepEqual(requests.map(r=>r.model),['m0','m1','m0']);
+  assert.deepEqual(requests.map(r=>r.authorization),['Bearer fake-a','Bearer fake-b','Bearer fake-a']);
+  assert.equal(requests[0].url,requests[2].url);
+  assert.notEqual(requests[0].url,requests[1].url);
+  assert.deepEqual(requests[2].payload.feedback,[change]);
+  assert.ok(requests.every(r=>r.payload.material===task.material));
+  assert.equal(report.results[2].text,response[2]);
   assert.ok(!JSON.stringify(report).includes('fake-'));
 });

@@ -52,7 +52,9 @@ try {
         }
         Assert-NoteRejected { & $save -Kind tasks -Id bad -Title '标题' -Body '   ' } '正文'
         Assert-NoteRejected { & $save -Kind tasks -Id bad -Title '标题' -Body 'api_key=example' } '脱敏'
-        Assert-NoteRejected { & $save -Kind tasks -Id bad -Title 'sk-example12345' -Body '示例' } '脱敏'
+        # 运行时生成虚构标题，不把类似凭据的长串留在测试源码中。
+        $sampleTitle = 'sk-' + ('x' * 12)
+        Assert-NoteRejected { & $save -Kind tasks -Id bad -Title $sampleTitle -Body '示例' } '脱敏'
         if (Test-Path -LiteralPath '.harness') { throw '无效请求创建了记录目录。' }
 
         $a = & $save @one
@@ -123,6 +125,7 @@ try {
             $null = New-Item -ItemType HardLink -Path (Join-Path $work 'alias.md') -Target $a
             Assert-NoteRejected { & $save @one -Update } '链接'
             Assert-NoteRejected { & $get -Kind memory -Id task-defaults -ForEdit } '链接'
+            Assert-NoteRejected { & $get -Kind memory -Query '文档' } '链接'
             Assert-NoteRejected { & $save -Retire -Id task-defaults -IfHash $current.Hash } '链接'
             $null = New-Item -ItemType HardLink -Path (Join-Path $work 'alias-ignore') -Target $ignore
             Assert-NoteRejected { & $save @two -ProjectRoot $second -Update } '链接'

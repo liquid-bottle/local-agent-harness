@@ -22,37 +22,47 @@ function readConfig(path) {
   return readJson(file,'模型配置');
 }
 
-async function demo() {
+async function demo(refine) {
   const task = readJson(new URL('../examples/report.task.json', import.meta.url), '示例');
   const config = readJson(new URL('../examples/models.example.json', import.meta.url), '示例');
   config.models.forEach((m,i) => { m.enabled = true; m.model = 'demo-' + (i+1); });
+  if (refine) {
+    task.workflow = 'refine';
+    task.budget.maxCalls = 3;
+  }
   const env = {};
   const plan = planDispatch(task, config, env);
   const invoke = async ({model,prompt}) => {
-    const reviewing = model === 'demo-2';
-    if (reviewing && !prompt.includes('只核对总行数')) throw new Error('未收到待复核文本');
-    const text = reviewing
-      ? '两边同为三行，但（07，盐）少一行，（07，茶）多一行。应按订单号和商品编码的组合计数，保留前导零。'
-      : '先只核对总行数，都是三行就认定没有缺失。';
+    const {candidate, feedback} = JSON.parse(prompt.split('\n').at(-1));
+    let text = '先只核对总行数，都是三行就认定没有缺失。';
+    if (model === 'demo-2') {
+      if (!candidate?.includes('只核对总行数')) throw new Error('未收到待复核文本');
+      text = refine ? JSON.stringify({checks:[
+        {id:1,status:'revise',evidence:'只核对总行数',fix:'按订单号和商品编码的组合核对，保留前导零。'},
+        {id:2,status:'revise',evidence:'都是三行就认定没有缺失',fix:'用样例列出一条缺项和一条重复项。'}
+      ]}) : '两边同为三行，但（07，盐）少一行，（07，茶）多一行。应按订单号和商品编码的组合计数，保留前导零。';
+    } else if (feedback?.length) {
+      text = '订单号和商品编码保留原字符串，按二者组合逐项比较出现次数。（07，盐）缺一行，（07，茶）多一行，（7，茶）相符。';
+    }
     return {model,text,inputTokens:100,outputTokens:60};
   };
   const result = await runDispatch(task, config, plan.id, {env,invoke});
-  return {simulation:true, notice:'离线演示。两段回答和用量均为预设样本，实际模型调用为零。', ...result};
+  return {simulation:true, notice:'离线演示。回答和用量均为预设样本，实际模型调用为零。', ...result};
 }
 
 async function main() {
   const { values } = parseArgs({options:{
     task:{type:'string'}, config:{type:'string'}, run:{type:'string'},
-    demo:{type:'boolean'}, help:{type:'boolean',short:'h'}
+    demo:{type:'boolean'}, 'demo-refine':{type:'boolean'}, help:{type:'boolean',short:'h'}
   }});
   if (values.help || Object.keys(values).length === 0) {
-    console.log('node scripts/dispatch.mjs --demo\nnode scripts/dispatch.mjs --task <task.json 或 -> [--config <models.json>] [--run <预览编号>]\n不加 --run 只预览，不发起请求。');
+    console.log('node scripts/dispatch.mjs --demo 或 --demo-refine\nnode scripts/dispatch.mjs --task <task.json 或 -> [--config <models.json>] [--run <预览编号>]\n不加 --run 只预览，不发起请求。');
     return;
   }
-  if (values.demo && Object.keys(values).length !== 1) throw new Error('--demo 只使用内置样本');
   let result;
-  if (values.demo) {
-    result = await demo();
+  if (values.demo || values['demo-refine']) {
+    if (Object.keys(values).length !== 1) throw new Error('演示只使用内置样本，不接受其他参数');
+    result = await demo(values['demo-refine']);
   } else {
     if (!values.task) throw new Error('请指定 --task');
     const task = readJson(values.task === '-' ? 0 : values.task, '任务');

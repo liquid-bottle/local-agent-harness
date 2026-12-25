@@ -8,7 +8,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 const author = 'Local Agent Harness contributors';
 const email = 'contributors' + '@local-agent-harness.invalid';
 const allowed = [
-  /^(?:AGENTS|CLAUDE|GEMINI|COLLABORATION|DISPATCH|HARNESS|LEARNING|README|PUBLISH)\.md$/,
+  /^(?:AGENTS|CLAUDE|GEMINI|COLLABORATION|DISPATCH|FEATURES|HARNESS|LEARNING|README|PUBLISH)\.md$/,
   /^(?:scripts\/(?:lib\/)?|tests\/)[a-zA-Z0-9-]+(?:\.test)?\.(?:ps1|mjs)$/,
   /^\.agents\/skills\/[a-z0-9-]+\/(?:SKILL\.md|agents\/openai\.yaml)$/,
   /^(?:knowledge\/(?:README|(?:architecture|decision|lesson)\/[a-z0-9-]+)|templates\/CodexGlobal|prompts\/[a-z0-9-]+)\.md$/,
