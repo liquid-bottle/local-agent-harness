@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import { join, dirname, basename } from 'node:path';
+import { join, dirname, basename, posix, win32 } from 'node:path';
 import { tmpdir } from 'node:os';
 import { planDispatch, runDispatch } from '../scripts/lib/dispatch.mjs';
 
@@ -162,7 +162,7 @@ test('调度预览只使用当前项目的默认模型配置，项目为空时�
   });
   const script = join(dir,'scripts','dispatch.mjs');
   fs.mkdirSync(join(dir,'scripts','lib'),{recursive:true});
-  for (const name of ['dispatch.mjs','lib/dispatch.mjs','lib/model-http.mjs'])
+  for (const name of ['dispatch.mjs','lib/dispatch.mjs','lib/model-http.mjs','lib/outbound.mjs'])
     fs.copyFileSync(new URL('../scripts/'+name,import.meta.url),join(dir,'scripts',name));
   const {task,config} = sample();
   const preview = (cwd,...args) => spawnSync(process.execPath,[script,'--task','-',...args],{
@@ -190,6 +190,16 @@ test('调度预览只使用当前项目的默认模型配置，项目为空时�
   writeConfig(b,'beta');
   assert.equal(JSON.parse(preview(b).stdout).steps[0].model,'beta-one');
   assert.equal(JSON.parse(preview(a).stdout).steps[0].model,'alpha-one');
+  const policy = join(b,'.harness','outbound.local.json');
+  fs.writeFileSync(policy,JSON.stringify({terms:['给出方案']}));
+  assert.equal(preview(b).status,2);
+  assert.equal(preview(b,'--config',path).status,2);
+  assert.equal(preview(a).status,0);
+  fs.writeFileSync(policy,'{"terms":');
+  assert.equal(preview(b).status,1);
+  fs.unlinkSync(policy);
+  fs.linkSync(path,policy);
+  assert.equal(preview(b).status,1);
   const c = join(dir,'项目 丙');
   fs.mkdirSync(c);
   try {
@@ -360,4 +370,81 @@ test('真实请求适配器按作者、复核者、作者顺序回传，只把�
   assert.ok(requests.every(r=>r.payload.material===task.material));
   assert.equal(report.results[2].text,response[2]);
   assert.ok(!JSON.stringify(report).includes('fake-'));
+});
+
+test('外发前按原字段和最终提示检查，命中不请求、不回显，配置变化使预览失效',async () => {
+  const policy = {terms:['私有代号','rare-item']};
+  const paths = [
+    ['Z:', 'example', 'sample.txt'].join(win32.sep),
+    posix.join('/', 'home', 'example', 'sample.txt'),
+    win32.sep.repeat(2) + win32.join('example', 'share', 'sample.txt'),
+  ];
+  for (const raw of ['私有代号','Ｒare-ITem','私有\u200b代号','sk-'+'z'.repeat(16),
+    'password'+'=short',keys.OPENAI_API_KEY,...paths,'https://example.invalid/?'+new URLSearchParams({token:'x'})]) {
+    const {task,config} = sample();
+    task.material = raw;
+    const plan = planDispatch(task,config,keys,policy);
+    assert.equal(plan.status,'blocked');
+    assert.ok(!JSON.stringify(plan).includes(raw));
+    let count = 0;
+    await assert.rejects(runDispatch(task,config,'old',{env:keys,policy,invoke:()=>{count++;}}),/外发/);
+    assert.equal(count,0);
+  }
+  const {task,config} = sample();
+  const first = planDispatch(task,config,keys,policy);
+  assert.equal(first.status,'ready');
+  assert.ok(!JSON.stringify(first).includes(policy.terms[0]));
+  const replacement = {terms:['其他']};
+  await assert.rejects(runDispatch(task,config,first.id,{env:keys,policy:replacement}),/编号/);
+  assert.equal(planDispatch(task,config,keys,{terms:['不得调用工具']}).status,'blocked');
+  config.models[0].id = task.allow[0] = '私有代号';
+  assert.ok(!JSON.stringify(planDispatch(task,config,keys,policy)).includes('私有代号'));
+  for (const invalid of [{terms:['']},{terms:null},{terms:['\u200b']},{patterns:[]},null]) {
+    assert.throws(()=>planDispatch(task,config,keys,invalid),/外发/);
+  }
+});
+
+test('候选与可解码的修订项命中时只保留已发生的用量，不外发或回显命中回复',async () => {
+  const hidden = '未公开样品';
+  for (const index of [0,1,2]) {
+    const {task,config} = refinement();
+    const policy = {terms:[hidden]};
+    const {id} = planDispatch(task,config,keys,policy);
+    const answers = [draft,feedback(ok,change),'复核完成'];
+    answers[index] = index === 1 ? feedback(ok,{...change,fix:hidden}).replace('未','\\u672a') : hidden;
+    const calls = [];
+    const result = await runDispatch(task,config,id,{env:keys,policy,invoke:r=>{
+      calls.push(r.prompt);
+      return reply(r,{text:answers[calls.length-1]});
+    }});
+    assert.equal(result.status,'blocked');
+    assert.equal(calls.length,index+1);
+    assert.equal(result.results.at(-1).redacted,true);
+    assert.equal(result.results.at(-1).text,undefined);
+    assert.equal(result.candidate,undefined);
+    assert.equal(result.totalUSD,(index+1)*200/1e6);
+    assert.ok(!JSON.stringify(result).includes('公开样品'));
+    assert.ok(!calls.some(prompt=>prompt.includes(hidden)));
+  }
+});
+
+test('异常与实际模型名称不能绕过敏感内容保护，正常术语和示例不受影响',async () => {
+  const s = sample();
+  // 组件名中的 task 后缀与连字符相邻，不应被认作凭据前缀。
+  const component = ['task','management','toolbar'].join('-');
+  s.task.material = '比较 HTTP API、token 数量、' + component + ' 和 ' + win32.join('src','core','main') + '。';
+  const partial = await run(s,()=>{throw new Error('响应正文');});
+  assert.ok(!JSON.stringify(partial).includes('响应正文'));
+  const unsafe = await run(s,r=>reply(r,{model:keys.GEMINI_API_KEY,outputTokens:null}));
+  assert.equal(unsafe.calls,1);
+  assert.equal(unsafe.totalUSD,null);
+  assert.ok(!JSON.stringify(unsafe).includes(keys.GEMINI_API_KEY));
+  const ready = await run(s,r=>reply(r));
+  assert.equal(ready.status,'complete');
+  const local = sample();
+  for (const model of local.config.models) model.provider='ollama';
+  const noKeys = new Proxy({},{get(){ throw new Error('不应查询云服务密钥'); }});
+  const plan = planDispatch(local.task,local.config,noKeys);
+  assert.equal(plan.status,'ready');
+  assert.equal((await runDispatch(local.task,local.config,plan.id,{env:noKeys,invoke:r=>reply(r)})).status,'complete');
 });

@@ -5,7 +5,7 @@
 | 分类 | 适合查什么 | 已有条目 |
 | --- | --- | --- |
 | `architecture` | 哪些入口调用了哪些文件，改动后要查哪里 | [项目指令与技能入口](architecture/instructions.md)、[模型调用经过哪些检查](architecture/routing.md) |
-| `decision` | 当时为什么这样选，代价和适用范围是什么 | [复核编号能证明什么](decision/review-id.md) |
+| `decision` | 当时为什么这样选，代价和适用范围是什么 | [怎样判断一件作品已经做完](decision/delivery-quality.md)、[复核编号能证明什么](decision/review-id.md) |
 | `lesson` | 遇到同样的现象怎么复现和排查 | [同名技能指向别处](lesson/skill-path.md)、[记忆标题显示异常](lesson/context-title.md) |
 
 ## 查一条

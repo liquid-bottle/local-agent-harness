@@ -25,6 +25,10 @@ try {
     foreach ($file in 'Set-HarnessNote.ps1','Get-HarnessContext.ps1','Resolve-HarnessRoot.ps1') {
         Copy-Item -LiteralPath (Join-Path $source $file) -Destination $tools
     }
+    $null = [IO.Directory]::CreateDirectory((Join-Path $tools 'lib'))
+    foreach ($file in 'lib/evidence.ps1','lib/project-files.ps1') {
+        Copy-Item -LiteralPath (Join-Path $source $file) -Destination (Join-Path $tools 'lib')
+    }
     $save = Join-Path $tools 'Set-HarnessNote.ps1'
     $get = Join-Path $tools 'Get-HarnessContext.ps1'
     $null = [IO.Directory]::CreateDirectory($first)
@@ -61,7 +65,7 @@ try {
         $b = & $save @two -ProjectRoot $second
         $prior = [IO.File]::ReadAllText($ignore)
         if (!$prior.StartsWith($custom)) { throw '没有保留原有忽略配置。' }
-        foreach ($pattern in 'memory/', 'tasks/', 'closed/', 'learning/', 'versions/', 'models.local.json', 'jobs/') {
+        foreach ($pattern in 'memory/', 'tasks/', 'closed/', 'learning/', 'versions/', 'models.local.json', 'outbound.local.json', 'jobs/') {
             if ($pattern -cnotin ($prior -split '\r?\n')) { throw "缺少忽略规则 $pattern" }
         }
 
@@ -92,6 +96,13 @@ try {
         Assert-NoteRejected { & $get -Kind memory -Id long -ForEdit } '截断'
         if ([IO.File]::ReadAllText($long).Length -ne 8001) { throw '读取时改写了超长记录。' }
 
+        $oversize = Join-Path $first '.harness/tasks/large.md'
+        $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $oversize))
+        [IO.File]::WriteAllText($oversize,('x' * (1MB + 1)))
+        Assert-NoteRejected { & $save -Kind tasks -Id large -Title '例' -Body '未授权的覆盖' -Update } '过大'
+        if ((Get-Item -LiteralPath $oversize).Length -ne (1MB + 1)) { throw '大文件被覆盖。' }
+        [IO.File]::Delete($oversize)
+
         $limit = '字' * 116 + '🙂'
         $active = & $save -Kind tasks -Id demo -Title $limit -Body '甲进度'
         $other = & $save -ProjectRoot $second -Kind tasks -Id demo -Title '任务' -Body '乙进度'
@@ -109,6 +120,52 @@ try {
         if ([IO.File]::ReadAllText($ignore) -cne $prior) { throw '重复追加了忽略规则。' }
         if (Test-Path -LiteralPath (Join-Path $work '.harness')) { throw '误用脚本所在项目。' }
 
+        # 两项检查共用一个脚本。只改数据时，格式不需要重验。
+        $case = @{Kind='tasks';Id='reports'}
+        $doc = @{Title='报表复核';Body='完成一轮复核'}
+        $inputs = [ordered]@{'统计'=@('数据.csv','生成.ps1','./数据.csv');'格式'='生成.ps1'}
+        [IO.File]::WriteAllText((Join-Path $first '数据.csv'),'样本正文不入笔记')
+        [IO.File]::WriteAllText((Join-Path $first '生成.ps1'),'第一版')
+        [IO.File]::WriteAllText((Join-Path $second '数据.csv'),'另一个项目')
+        Assert-NoteRejected { & $save @case @doc -Evidence @{$sampleTitle='数据.csv'} } '脱敏'
+        $file = & $save @case @doc -Evidence $inputs
+        $initial = & $get @case -ForEdit
+        $checks = @(& $get @case -CheckEvidence)
+        if ($checks.Count -ne 3 -or @($checks | Where-Object Status -ne unchanged).Count -or
+            $initial.Text.Contains($first) -or $initial.Text.Contains('样本正文') -or
+            (& $get @case) -match 'sha256' -or @(& $get -Query 'sha256').Count) { throw '初始证据、去重或检索隔离不符。' }
+        [IO.File]::WriteAllText((Join-Path $first '无关.txt'),'更新')
+        if (@(& $get @case -CheckEvidence | Where-Object Status -ne unchanged).Count) { throw '无关文件影响了证据。' }
+        [IO.File]::WriteAllText((Join-Path $first '数据.csv'),'新输入')
+        $changed = @(& $get @case -CheckEvidence | Where-Object Status -ne unchanged)
+        if ($changed.Count -ne 1 -or $changed[0].Check -cne '统计' -or $changed[0].Status -ne 'changed' -or
+            (& $get @case) -notmatch '需重验 统计' -or (& $get @case -ForEdit).Hash -ne $initial.Hash) {
+            throw '未准确识别影响范围，或只读核对改写了笔记。'
+        }
+        Assert-NoteRejected { & $save @case @doc -Update -ClearEvidence } 'IfHash'
+        Assert-NoteRejected { & $save @case @doc -Update } 'IfHash'
+        $doc.Body = '只写进度'
+        $null = & $save @case @doc -Update -IfHash $initial.Hash
+        if ((& $get @case) -notmatch '需重验 统计') { throw '进度更新意外认可了已变化的输入。' }
+        Assert-NoteRejected { & $save @case @doc -Update -Evidence $inputs -IfHash $initial.Hash } '变化'
+        $null = & $save @case @doc -Update -Evidence $inputs -IfHash (& $get @case -ForEdit).Hash
+        if ((& $get @case) -notmatch '输入未变') { throw '重验后未更新快照。' }
+        [IO.File]::Delete((Join-Path $first '生成.ps1'))
+        if (@(& $get @case -CheckEvidence | Where-Object Status -eq missing).Count -ne 2) { throw '没有定位依赖缺失文件的两项检查。' }
+        foreach ($bad in @('.env','../other','.harness/tasks/demo.md','private.pem',$file)) {
+            Assert-NoteRejected { & $save -Kind tasks -Id invalid @doc -Evidence @{测试=$bad} } '不接受|相对路径'
+        }
+        Assert-NoteRejected { & $save -Kind memory -Id invalid @doc -Evidence $inputs } '仅用于任务'
+        Assert-NoteRejected { & $get @case -CheckEvidence -ForEdit } '仅可'
+        if ($WithLinks) {
+            $null = New-Item -ItemType HardLink -Path (Join-Path $first '生成.ps1') -Target (Join-Path $second '数据.csv')
+            if (@(& $get @case -CheckEvidence | Where-Object Status -eq unavailable).Count -ne 2) { throw '重新检查时跟随了链接。' }
+            Assert-NoteRejected { & $save -Kind tasks -Id invalid @doc -Evidence $inputs } '链接'
+        }
+        [IO.File]::WriteAllText($file,[IO.File]::ReadAllText($file).Replace('harness-evidence:1','harness-evidence:9'))
+        Assert-NoteRejected { & $get @case } '证据格式'
+        $null = & $save @case @doc -Update -ClearEvidence -IfHash (& $get @case -ForEdit).Hash
+        if ((& $get @case -CheckEvidence).Status -ne 'untracked') { throw '未跟踪的输入不应报告已通过。' }
         if ($WithLinks) {
             $type = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
             $before = & $get -Kind memory -Id task-defaults -ForEdit -ProjectRoot $second

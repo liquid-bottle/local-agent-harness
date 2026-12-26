@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { readOutboundPolicy } from './lib/outbound.mjs';
 import { planDispatch, runDispatch } from './lib/dispatch.mjs';
 
 function readJson(path, label) {
@@ -67,7 +68,10 @@ async function main() {
     if (!values.task) throw new Error('请指定 --task');
     const task = readJson(values.task === '-' ? 0 : values.task, '任务');
     const config = readConfig(values.config);
-    result = values.run === undefined ? planDispatch(task,config) : await runDispatch(task,config,values.run);
+    const policy = readOutboundPolicy();
+    result = values.run === undefined
+      ? planDispatch(task,config,process.env,policy)
+      : await runDispatch(task,config,values.run,{policy});
   }
   console.log(JSON.stringify(result,null,2));
   if (!['complete','ready'].includes(result.status)) process.exitCode = 2;

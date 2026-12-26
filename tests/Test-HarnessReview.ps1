@@ -20,6 +20,9 @@ try {
     Copy-Item -LiteralPath (Join-Path $root 'scripts/New-HarnessReview.ps1') -Destination $tool
     $resolver = Join-Path $scripts.FullName 'Resolve-HarnessRoot.ps1'
     Copy-Item -LiteralPath (Join-Path $root 'scripts/Resolve-HarnessRoot.ps1') -Destination $resolver
+    $lib = New-Item -Path (Join-Path $scripts.FullName 'lib') -ItemType Directory
+    $helper = Join-Path $lib.FullName 'project-files.ps1'
+    Copy-Item -LiteralPath (Join-Path $root 'scripts/lib/project-files.ps1') -Destination $helper
     $one = Join-Path $fixture '数据 1.csv'
     $two = Join-Path $fixture 'input.txt'
     [IO.File]::WriteAllText($one, '0012,0012,12')
@@ -70,7 +73,7 @@ try {
 } finally {
     Pop-Location
     # 只清理这次创建的文件和空目录。
-    foreach ($entry in @($otherOne,$otherTwo,$other,$one,$two,$tool,$resolver,$scripts.FullName,$fixture)) {
+    foreach ($entry in @($otherOne,$otherTwo,$other,$one,$two,$tool,$resolver,$helper,$lib.FullName,$scripts.FullName,$fixture)) {
         if ($entry -and (Test-Path -LiteralPath $entry)) { Remove-Item -LiteralPath $entry }
     }
 }

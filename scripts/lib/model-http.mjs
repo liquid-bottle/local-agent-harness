@@ -1,3 +1,5 @@
+import { outboundCheck } from './outbound.mjs';
+
 const endpoint = (url, env) => Object.freeze({ url, env });
 
 export const providers = Object.freeze({
@@ -94,7 +96,7 @@ async function postJson(fetchImpl, url, headers, body, signal) {
 
 export async function invokeModel(
   { provider, model, prompt, maxTokens, timeoutMs },
-  { env = process.env, fetchImpl = globalThis.fetch } = {},
+  { env = process.env, fetchImpl = globalThis.fetch, policy = {} } = {},
 ) {
   if (typeof provider !== 'string' || !Object.hasOwn(providers, provider)) throw new Error('不支持的模型服务');
   if (!hasText(model) || !hasText(prompt)) throw new Error('模型名和提示词必须是非空文本');
@@ -113,6 +115,8 @@ export async function invokeModel(
     headers.Authorization = `Bearer ${key.trim()}`;
   }
   if (anthropic) headers['anthropic-version'] = '2026-10-21';
+  const check = outboundCheck(policy,keyName ? [env[keyName]] : []);
+  if (check(model,prompt)) throw new Error('外发检查未通过，请核对模型名及待发文本。');
   const body = JSON.stringify({
     model,
     messages: [{ role: 'user', content: prompt }],

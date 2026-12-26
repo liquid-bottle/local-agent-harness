@@ -35,7 +35,7 @@ $null = New-Item -ItemType Directory -Path $sample
 try {
     $null = New-Item -ItemType Directory -Path $tests, (Split-Path -Parent $config)
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Run.ps1') -Destination $entry
-    foreach ($part in 'Catalog','Context','Review','Knowledge','Skills','Capture','Note','Projects') {
+    foreach ($part in 'Catalog','Context','Review','Knowledge','Skills','Capture','Note','Projects','Design') {
         Set-Content -LiteralPath (Join-Path $tests "Test-Harness$part.ps1") -Value ''
     }
     Set-Content -LiteralPath $config -Value 'param([switch]$Offline) throw "配置错误原文"'
@@ -51,14 +51,54 @@ try {
     $null = & $entry -Offline -NoRecord
     if ($signals.Count) { throw '要求不记录时仍写入了恢复状态。' }
     $null = & $entry -Offline
-    $expected = foreach ($suiteName in 'config-offline','catalog','context','review','knowledge','skills','capture','note','projects','dispatch','model-http','learning','rule-version','publish') {
+    $expected = foreach ($suiteName in 'config-offline','catalog','context','review','knowledge','skills','capture','note','projects','design','dispatch','model-http','learning','rule-version','publish') {
         "signal --suite $suiteName --result pass"
     }
     if (($signals -join ',') -cne ($expected -join ',')) { throw '未按实际运行的套件逐一记录恢复。' }
 
+    $signals.Clear()
+    $plan = & $entry -List -Changed 'scripts\lib\outbound.mjs','scripts/lib/evidence.ps1','./tests/dispatch.test.mjs'
+    if ($plan.Full -or ($plan.Suites -join ',') -cne 'config,context,note,projects,dispatch,model-http' -or $signals.Count) {
+        throw '选择检查时有遗漏、重复或意外写入。'
+    }
+    foreach ($paths in @(@('other.txt'),@('scripts/Resolve-HarnessRoot.ps1'),@('scripts/Get-HarnessContext.ps1','AGENTS.md'),@())) {
+        $fallback = & $entry -List -Changed $paths
+        if (!$fallback.Full -or $fallback.Suites.Count -ne $expected.Count) { throw '未识别的改动未回退全量。' }
+    }
+    $null = & $entry -Offline -Changed 'scripts/Test-HarnessDesign.ps1'
+    if (($signals -join ',') -cne 'signal --suite config-offline --result pass,signal --suite design --result pass') {
+        throw '没有按实际执行的子集记录信号。'
+    }
+    # 在临时仓库里走一次真实的 Git 入口，包含暂存、未跟踪和改名。
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        $sandbox = Join-Path $sample 'git-test'
+        $gitTests = Join-Path $sandbox 'tests'
+        $null = [IO.Directory]::CreateDirectory($gitTests)
+        $gitEntry = Join-Path $gitTests 'Run.ps1'
+        Copy-Item -LiteralPath $entry -Destination $gitEntry
+        git -C $sandbox init -q
+        if ($LASTEXITCODE -ne 0) { throw '不能创建 Git 样本。' }
+        git -C $sandbox config core.hooksPath disabled-hooks
+        git -C $sandbox config core.autocrlf false
+        Set-Content -LiteralPath (Join-Path $gitTests 'dispatch.test.mjs') -Value 'sample'
+        git -C $sandbox add -- tests
+        git -C $sandbox -c user.name=Tests -c user.email=tests -c commit.gpgSign=false commit --quiet -m baseline
+        if ($LASTEXITCODE -ne 0 -or !(& $gitEntry -List -FromGit).Full) { throw '空差异应回退全量。' }
+        git -C $sandbox mv tests/dispatch.test.mjs tests/model-http.test.mjs
+        Set-Content -LiteralPath (Join-Path $gitTests 'Test-HarnessDesign.ps1') -Value ''
+        $selected = & $gitEntry -List -FromGit
+        if (($selected.Suites -join ',') -ne 'config,design,dispatch,model-http') { throw 'Git 选择漏掉旧路径、新路径或未跟踪文件。' }
+        Set-Content -LiteralPath (Join-Path $gitTests '额外 文件.txt') -Value ''
+        if (!(& $gitEntry -List -FromGit).Full) { throw '未映射的新文件未触发全量。' }
+        $checked = (Resolve-Path -LiteralPath $sandbox).ProviderPath
+        if ($checked -cne $sandbox -or (Split-Path -Parent $checked) -cne $sample) { throw '样本目录越界。' }
+        Remove-Item -LiteralPath $checked -Recurse -Force
+    }
+
     $recordExit = 31
     $failNode = 'model-http.test.mjs'
     Test-CaptureFailure 'model-http 测试失败，退出码 17' @{ Offline = $true }
+    Test-CaptureFailure 'model-http 测试失败，退出码 17' @{ Offline = $true; Changed = @('scripts/lib/outbound.mjs') }
     if ($signals[-1] -cne 'signal --suite model-http --result fail' -or $global:LASTEXITCODE -ne 17) {
         throw '记录工具覆盖了原始测试退出码或错误地标记了后续套件。'
     }

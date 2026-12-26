@@ -12,7 +12,8 @@ const routes = {
   xai: ['https://api.grok.com/v1/chat/completions', 'XAI_API_KEY'],
   ollama: ['http://127.0.0.1:11434/v1/chat/completions', null],
 };
-const env = { OPENAI_API_KEY: 'fake-secret', ANTHROPIC_API_KEY: 'fake-anthropic', XAI_API_KEY: 'fake-xai' };
+const env = Object.fromEntries(Object.entries(routes).filter(([, [, name]]) => name)
+  .map(([service, [, name]]) => [name, 'mock-' + service]));
 const message = { role: 'assistant', content: '  保留缩进\n', refusal: null, tool_calls: [] };
 const choice = { finish_reason: 'stop', message };
 const chat = { choices: [choice], model: 'resolved', usage: { prompt_tokens: 11, completion_tokens: 8 } };
@@ -87,7 +88,7 @@ test('无效输入、未知服务、明显的云模型和缺失密钥在发起�
   ]) {
     await assert.rejects(invokeModel({ ...request, ...changes }, { env, fetchImpl }));
   }
-  for (const value of [undefined, '  ', 'fake-secret\r\ninvalid']) {
+  for (const value of [undefined, '  ', env.OPENAI_API_KEY + '\r\ninvalid']) {
     await assert.rejects(invokeModel(request, { env: { OPENAI_API_KEY: value }, fetchImpl }), /OPENAI_API_KEY/);
   }
   assert.equal(invoked, false);
@@ -148,7 +149,8 @@ test('网络、重定向、HTTP 和 JSON 错误不泄露密钥、提示词或响
     let calls = 0;
     await assert.rejects(invokeModel(request, { env, fetchImpl: () => { calls++; return fetchImpl(); } }), error => {
       assert.match(error.message, expected);
-      assert.doesNotMatch(error.stack, /fake-secret|私有提示词|私有回包/);
+      assert.ok(!error.stack.includes(env.OPENAI_API_KEY));
+      assert.doesNotMatch(error.stack, /私有提示词|私有回包/);
       assert.equal(error.cause, undefined);
       return true;
     });
@@ -168,4 +170,14 @@ test('超时涵盖响应体，终止请求且不重试', { timeout: 1500 }, asyn
     assert.equal(signals.length, 1);
     assert.ok(signals[0].aborted);
   }
+});
+
+test('实际请求入口也会拦截模型名和提示正文，不把认证头当作材料', async () => {
+  let calls=0;
+  const options={env,policy:{terms:['试制样本']},fetchImpl:async()=>{calls++;return Response.json(chat);}};
+  for(const fields of [{prompt:'试制样本'},{model:'试制样本'},{prompt:env.OPENAI_API_KEY}])
+    await assert.rejects(invokeModel({...request,...fields},options),/外发/);
+  assert.equal(calls,0);
+  await invokeModel(request,options);
+  assert.equal(calls,1);
 });

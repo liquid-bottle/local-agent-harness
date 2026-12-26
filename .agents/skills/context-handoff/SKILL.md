@@ -32,6 +32,12 @@ description: 长任务、上下文压缩、并行调查、暂停或跨会话续�
 
 更新或归档前先用 `$old = & "$H/scripts/Get-HarnessContext.ps1" -Kind tasks -Id 任务号 -ForEdit`，核对 `$old.Text`。更新时给写入命令加 `-Update -IfHash $old.Hash`。遇到截断不凭预览改写。版本有变化就重新核对。
 
+## 哪些旧结果要重验
+
+关键结论依赖少量文件时，在通过检查后给任务写入命令加 `-Evidence @{'导出合计'=@('orders.csv','export.mjs'); '列名'='export.mjs'}`。名称要能定位到检查，文件用本项目非敏感相对路径。只记文件名和内容摘要。环境、远端数据和没有列出的依赖仍在正文写明。
+
+接手时用 `-Kind tasks -Id 任务号` 读正文，会提示变化、缺失或无法核对的输入。加 `-CheckEvidence` 可单看全部状态。对受影响的结论重新验，不能凭摘要断言功能正确。普通更新保留旧摘要，`-ForEdit` 返回的注释不用放进正文。重验后才用 `-Evidence` 替换完整清单，确认整组失效才用 `-ClearEvidence`。有待重验项时先保留原清单。
+
 ## 重新接手
 
 标题不足以定位时，用 `& "$H/scripts/Get-HarnessContext.ps1" -Query 关键词 -Limit 5` 在当前项目的在办任务和记忆中查找，可加 `-Kind` 或 `-Kind` 与 `-Id` 缩小范围。只返回命中行附近的文字。末条有 `NextSkip` 时，保留原条件，给 `-Skip` 传入该值续查。摘录供定位，采用结论前核对相关原文，修改前仍用 `-ForEdit`。没有命中只能说明没找到这个词。

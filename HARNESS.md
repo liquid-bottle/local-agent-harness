@@ -55,7 +55,7 @@ node "$H/scripts/learn.mjs" report
 
 整理发生在 Codex 处理请求时。没有安装拦截输入的程序，也不把你的原话另发给改写服务。
 
-比较材料时先查分母、统计范围和时点。只改指定部分时同时选一个不能变的对照。把笔记写成稿时，先保住事实和承诺的分寸。三种做法分别见[同口径比较](prompts/compare-evidence.md)、[局部修改](prompts/scoped-change.md)和[笔记成稿](prompts/rewrite.md)。每次只取需要的那一份。
+比较材料时先查分母、统计范围和时点。只改指定部分时同时选一个不能变的对照。把笔记写成稿时，先保住事实和承诺的分寸。有视觉要求时，先想清楚哪些内容值得人停下来看，再借鉴同类成品的表达。四种做法分别见[同口径比较](prompts/compare-evidence.md)、[局部修改](prompts/scoped-change.md)、[笔记成稿](prompts/rewrite.md)和[视觉工作提示](prompts/visual-brief.md)。每次只取需要的那一份。
 
 ## 同样是简洁，不同工作怎么取舍
 
@@ -69,6 +69,33 @@ node "$H/scripts/learn.mjs" report
 | 论文 | 结果段交代样本和观察值，讨论段解释局限。英文稿按目标刊物和本领域的常用术语写。图表从原始数据复算 | 引用是否真的支持这句话？观察到相关性时有没有擅自写成因果？ |
 
 比如给科研项目做可视化页面，前端负责交互和阅读顺序，代码负责可维护性，论文标准约束坐标、单位、数据来源和结论。跨模型协作时，把关键约束和验法分别放进任务的 `constraints` 和 `checks`，只传本次需要、允许共享的内容。
+
+## 怎样做一套有辨识度的成品
+
+在一家剧院挑选座位，最让人犹豫的常常是坐在那里到底能看见多少舞台。用一张对应座位的实拍图，标明会挡住视线的栏杆，比一句“沉浸式观演”有用。手里只有座位图，就如实标出已知的遮挡范围。别拿一张漂亮的全景冒充那个座位的视野。
+
+同一家剧院，售票页、节目册和入场券要认得出是一家，拿到手却各有用处。
+
+| 成品 | 要解决的事 | 哪个细节暴露了问题 |
+| --- | --- | --- |
+| 售票页 | 挑到位置合适、价格能接受的座位 | 从确认页返回，刚才选的场次和座位都丢了 |
+| 节目册 | 让读者在开演前认识这部戏，散场后还能查到演职人员 | 翻过几页，才发现每张剧照都配着同一句宣传语 |
+| 入场券 | 在人群中迅速找到入口、排号和座位 | 把票存到手机，才发现必须联网才能查到入口 |
+
+[视觉设计技能](.agents/skills/design-pages/SKILL.md)按需使用，保留原稿、品牌和本次委托的范围。更多取舍见[已有设计 Harness 的做法与实测](knowledge/decision/delivery-quality.md)。
+
+可在目标项目根做只读预检。下例中的文件名换成本项目已有成品。先在 Harness 根设置 `$H = $PWD.ProviderPath`，再切换到目标项目。
+
+```powershell
+& "$H/scripts/Test-HarnessDesign.ps1" -Foreground '#777777' -Background '#FFFFFF'
+& "$H/scripts/Test-HarnessDesign.ps1" -Path 'output/report.pdf'
+& "$H/scripts/Test-HarnessDesign.ps1" -Path 'output/brief.pptx' -MinSlidePt 18
+```
+
+- 第一个组合约为 4.48∶1，不能四舍五入成 4.5 让普通网页文字通过。工具只接受两个不透明的六位十六进制色值。照片和半透明层要检查实际合成后的最差位置。
+- PDF 依赖 Poppler 的 `pdftotext`。逐页列出无可提取文本、疑似替换字符、文字位置超界的线索。图片页可能本来就没有文本。工具不做 OCR。
+- PPTX 按文件里的放映顺序读 XML，提示显式小字号、未直接指定字号的文字和越界的顶层未旋转文字框。默认 18 pt 只是复查起点，不能据此判定投影效果。母版、旋转、组合、实际换行和文字遮挡另看渲染结果。
+- `NeedsVisualReview` 始终为真。命令成功只说明读取结束，仍须看每页的 `Flags`、实际成品与可访问性。环境缺少依赖时说明具体缺口。
 
 ## 怎么知道上次的错误有没有再犯
 
@@ -99,6 +126,22 @@ node "$H/scripts/learn.mjs" report
 
 笔记按需读取，默认由 `.harness/.gitignore` 排除在普通 Git 新增之外。它们是本地明文，不能存口令和私密材料。命令或发布意图写进交接后，接手时仍要按最新要求核对。
 
+### 哪些结论还可以沿用
+
+只有少量文件会影响一项已经通过的检查时，把它们和检查名称一起留在任务里。例如本次已经查过金额及标题，输入分别是当前项目里的 `prices.csv` 和 `title.txt`。在当前项目根执行，文件必须已存在。
+
+```powershell
+$note = @{ Kind = 'tasks'; Id = 'quote'; Title = '报价单'; Body = '已核对合计与标题，等待终稿。' }
+$inputs = @{ '价格合计' = 'prices.csv'; '标题内容' = 'title.txt' }
+& "$H/scripts/Set-HarnessNote.ps1" @note -Evidence $inputs
+& "$H/scripts/Get-HarnessContext.ps1" -Kind tasks -Id quote
+& "$H/scripts/Get-HarnessContext.ps1" -Kind tasks -Id quote -CheckEvidence
+```
+
+读取正文会标出需重验的项。`-CheckEvidence` 单独列出 `changed`、`missing`、`unavailable` 或 `unchanged`。没有快照时为 `untracked`。只改价格表，标题输入未变，原价格合计需重验。文件内容相同也要考虑环境、远端数据和需求是否变化。
+
+脚本在同一份任务笔记里保存检查名、相对路径和 SHA-256 摘要，不复制输入内容。最多 24 个文件引用，正文连同元数据最多 8000 个 UTF-16 单元。只选非敏感项目文件。更新前用 `-ForEdit` 读原文和版本，不把元数据注释粘回正文。`-Update -IfHash` 默认保留原快照，重验后再加 `-Evidence` 替换整组。确认已无需跟踪才加 `-ClearEvidence`。详见[交接](.agents/skills/context-handoff/SKILL.md)。
+
 ## 检查这套约定
 
 在项目根目录用 PowerShell 7 运行。完整测试另用 Node.js 和 Git，已在 Node 24 验证，无需 npm 安装依赖。发布测试只使用临时的本地 Git 仓库。
@@ -113,6 +156,15 @@ node "$H/scripts/learn.mjs" report
 ./tests/Run.ps1
 ```
 
+开发期间可先预览受影响的测试，去掉 `-List` 执行。参数只用于维护 Harness 本身。
+
+```powershell
+./tests/Run.ps1 -Changed 'scripts/Test-HarnessDesign.ps1','scripts/lib/outbound.mjs' -List
+./tests/Run.ps1 -FromGit -List
+```
+
+`-Changed` 接受相对路径。`-FromGit` 读取当前工作树的暂存、未暂存和未跟踪文件，改名同时看新旧路径，不比较已提交的历史。未知路径、共享入口、空差异或 Git 不可用时回退全量。配置检查始终保留。交付时运行不带选择参数的完整入口，发布副本另跑全量离线检查。
+
 [记录检索](scripts/Get-HarnessContext.ps1) 只看本项目的任务和记忆。指定 `-Kind tasks` 只看未完成的任务。首行用 `# 简短标题`，含前缀最多 120 个 UTF-16 代码单元。缺少标题或标题太长时，列表只显示提示，保留后面记录的位置。
 
 [测试入口](tests/Run.ps1) 加 `-Offline` 可跳过真实 Codex 清单检查，保留本地回归测试。只查配置用 [Test-Harness.ps1](scripts/Test-Harness.ps1)。它检查共享规则的导入、文档中的本地行内链接、Codex 入口出现次数，以及技能清单指向的实际文件。它不判断具体问题有没有选对技能。改提示词或技能时，在隔离副本里用自然说法试一次，再换一种说法，并试一个容易误判的反例。
@@ -125,6 +177,8 @@ node "$H/scripts/learn.mjs" report
 
 ## 哪些做法来自哪里
 
+- 产品页可观察 [Apple 的产品展示](https://www.apple.com/macbook-air/)如何切换全景与细节。颜色含义参考 [Primer](https://github.com/primer/primitives/blob/main/DESIGN_TOKENS_GUIDE.md)、[Carbon](https://carbondesignsystem.com/elements/color/overview/) 和[数据图表用色](https://carbondesignsystem.com/data-visualization/color-palettes/)。网页对比度见 [WCAG 文字](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)、[非文字](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)和[计算方法](https://www.w3.org/WAI/WCAG22/Techniques/general/G18)。
+- 演示的渲染检查参考 [Anthropic 的 PPTX 技能](https://github.com/anthropics/skills/blob/main/skills/pptx/SKILL.md)，阅读顺序参考 [Microsoft 的演示](https://support.microsoft.com/en-us/powerpoint/accessibility/video-create-slides-with-an-accessible-reading-order)。排版另看 [W3C 中文禁则](https://www.w3.org/TR/clreq/#prohibition_rules_for_line_start_end)、[PDF 阅读顺序](https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF3.html)和 [GOV.UK 的表格](https://design-system.service.gov.uk/components/table/)。论文应核对目标模板，[Typst 的 IEEE 示例](https://github.com/typst/templates/blob/main/charged-ieee/lib.typ)只代表一类版式。
 - 界面设计参考 [Anthropic 的前端技能](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md) 和 [Vercel 的界面检查表](https://github.com/vercel-labs/agent-skills/blob/main/skills/web-design-guidelines/references/command.md)。代码取舍参考 [Google 的代码评审指南](https://github.com/google/eng-practices/blob/master/review/reviewer/looking-for.md)，重点看复杂度、命名、测试和项目一致性。
 - 保留作者语气参考 [Humanizer](https://github.com/blader/humanizer/blob/main/SKILL.md)，中文说明参考 [中文技术文档规范](https://github.com/ruanyf/document-style-guide/blob/master/docs/text.md)。学术写作参考 [Scientific Agent Skills](https://github.com/K-Dense-AI/scientific-agent-skills/blob/main/skills/scientific-writing/SKILL.md) 中对证据和不确定性的处理。
 

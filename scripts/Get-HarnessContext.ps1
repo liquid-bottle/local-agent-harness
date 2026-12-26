@@ -6,6 +6,7 @@ param(
     [ValidatePattern('\A[a-z0-9-]+\z', Options = 'None')]
     [string] $Id,
     [switch] $ForEdit,
+    [switch] $CheckEvidence,
     [string] $Query,
     [ValidateRange(1,20)][int] $Limit = 5,
     [ValidateRange(0,2147483647)][int] $Skip = 0,
@@ -14,6 +15,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $search = $PSBoundParameters.ContainsKey('Query')
+if ($CheckEvidence -and ($Kind -ne 'tasks' -or !$Id -or $ForEdit -or $search)) {
+    throw '证据检查仅可与 -Kind tasks -Id 任务号同用。'
+}
 if ($search) {
     if ($ForEdit -or !$Query.Trim() -or $Query.Length -gt 120 -or $Query -match '[\r\n\x00]') {
         throw '查询词须为 1 到 120 个单行字符，检索摘录不能与 -ForEdit 同用。'
@@ -76,7 +80,7 @@ foreach ($scope in $kinds) {
     foreach ($note in $notes) {
         Assert-HarnessPath $note
         if ($search -and $note.Length -gt 1MB) { throw "记录过大，请单独核对 $scope/$($note.Name)。" }
-        $reader = if ($ForEdit -or $search) {
+        $reader = if ($ForEdit -or $search -or $CheckEvidence) {
             [IO.StreamReader]::new($note.FullName, [Text.UTF8Encoding]::new($false, $true))
         } else { $note.OpenText() }
         try {
@@ -84,6 +88,7 @@ foreach ($scope in $kinds) {
                 $number = 0
                 while ($null -ne ($line = $reader.ReadLine())) {
                     $number++
+                    if ($scope -eq 'tasks' -and $line.StartsWith('<!-- harness-evidence:')) { continue }
                     $at = $line.IndexOf($Query, [StringComparison]::OrdinalIgnoreCase)
                     if ($at -lt 0) { continue }
                     $seen++
@@ -117,7 +122,23 @@ foreach ($scope in $kinds) {
                     }
                 }
                 if ($count -gt 0 -and [char]::IsHighSurrogate($buffer[$count - 1])) { $count-- }
-                [string]::new($buffer, 0, $count)
+                $preview = [string]::new($buffer, 0, $count)
+                if ($scope -eq 'tasks' -and ($CheckEvidence -or $preview.Contains('<!-- harness-evidence:'))) {
+                    if ($reader.Peek() -ge 0) { throw '证据记录已截断，请先核对完整原文。' }
+                    . (Join-Path $PSScriptRoot 'lib/evidence.ps1')
+                    $snapshot = Read-HarnessEvidence $preview
+                    $report = @(Compare-HarnessEvidence $project $snapshot)
+                    if ($CheckEvidence) { return $report }
+                    if ($snapshot) {
+                        $preview = $preview.Replace($snapshot.Line,'')
+                        $affected = @($report | Where-Object { $_.Status -ne 'unchanged' })
+                        if (!$affected.Count) { $preview += "已记录的输入未变。`n" }
+                        foreach ($row in $affected) {
+                            $preview += "需重验 $($row.Check) [$($row.Status)] $($row.Path)`n"
+                        }
+                    }
+                }
+                $preview
                 if ($reader.Peek() -ge 0) { "… 已截断，完整记录见 $($note.FullName)" }
                 return
             }

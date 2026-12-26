@@ -1,3 +1,4 @@
+import { outboundCheck } from './outbound.mjs';
 import { createHash } from 'node:crypto';
 import { invokeModel, providers, validKey } from './model-http.mjs';
 
@@ -95,7 +96,13 @@ function reserve(model, prompt, budget, buffer = 0) {
   return units(model, Buffer.byteLength(prompt) + 96 + buffer, budget.maxTokens);
 }
 
-export function planDispatch(task, config, env = process.env) {
+function checkFor(policy,env,task,config) {
+  const active = config.models.filter(m => m.enabled && task.allow.includes(m.id));
+  const keys = active.map(m => providers[m.provider].env).filter(Boolean).map(key => env[key]);
+  return outboundCheck(policy,keys);
+}
+
+export function planDispatch(task, config, env = process.env, policy = {}) {
   validate(task, config);
   const { budget, kind, risk } = task;
   let mode = task.workflow;
@@ -107,6 +114,10 @@ export function planDispatch(task, config, env = process.env) {
   const jobs = [kind];
   if (mode !== 'single') jobs.push(withReview ? 'review' : kind);
   if (mode === 'refine') jobs.push(kind);
+  const check = checkFor(policy,env,task,config);
+  const protectedInput = check(task.goal, task.material, ...task.constraints, ...task.checks) ||
+    config.models.some(m => task.allow.includes(m.id) && check(m.id,m.model));
+  if (protectedInput) return {status:'blocked',mode,reason:'外发检查未通过，请核对任务及所选模型。',excluded:[],steps:[]};
   const excluded = [];
   const pool = config.models.filter(m => {
     if (!task.allow.includes(m.id)) return false;
@@ -120,6 +131,7 @@ export function planDispatch(task, config, env = process.env) {
   if (withReview && kind === 'review') return blocked('对同一份材料独立复核请用 pair');
   const prompts = jobs.map((role,i) => buildPrompt(task,role,
     withReview && i > 0 ? '' : undefined, i === 2 ? [] : undefined));
+  if (prompts.some(p => check(p))) return blocked('外发检查未通过，请核对组装后的提示。');
   const eligible = role => pool.filter(m => m.roles.includes(role));
   let best;
   for (const first of eligible(kind)) {
@@ -140,15 +152,17 @@ export function planDispatch(task, config, env = process.env) {
   if (usd(best.total) > budget.maxUSD) return blocked('预估费用超过本次预算，未调用任何模型');
   const steps = best.steps;
   const selected = steps.map(s => config.models.find(m => m.id === s.id));
-  const id = digest({task, mode, selected, destinations: selected.map(m => providers[m.provider].url), prompts});
+  const id = digest({task, mode, selected, policy, destinations: selected.map(m => providers[m.provider].url), prompts});
   return {status:'ready', id, mode, estimatedUSD:usd(best.total), budget:{...budget}, steps, excluded};
 }
 
-export async function runDispatch(task, config, approvedId, { env = process.env, invoke = invokeModel } = {}) {
+export async function runDispatch(task, config, approvedId, { env = process.env, invoke = invokeModel, policy = {} } = {}) {
   // 异步等待期间，调用者可能修改下一轮任务。只用本次核准的副本。
   task = structuredClone(task);
   config = structuredClone(config);
-  const plan = planDispatch(task, config, env);
+  policy = structuredClone(policy);
+  const plan = planDispatch(task, config, env, policy);
+  const check = checkFor(policy,env,task,config);
   requireField(plan.status === 'ready', plan.reason);
   requireField(approvedId === plan.id, '执行编号与当前预览不一致，请核对材料、目标模型和预算');
   const credentials = {};
@@ -166,6 +180,11 @@ export async function runDispatch(task, config, approvedId, { env = process.env,
     const candidate = i > 0 && plan.mode !== 'pair' ? results[0].text : undefined;
     const prompt = buildPrompt(task, step.role, candidate, feedback);
     const model = config.models.find(m => m.id === step.id);
+    if (check(model.model,prompt)) {
+      status = 'blocked';
+      reason = '外发检查未通过，已拦截本次及后续请求。';
+      break;
+    }
     if (usd(spent + reserve(model, prompt, budget)) > budget.maxUSD) {
       status = 'stopped';
       reason = '按实际输入复算后超出预算，已停止后续调用';
@@ -177,15 +196,20 @@ export async function runDispatch(task, config, approvedId, { env = process.env,
     let answer;
     try {
       answer = await invoke({provider:step.provider, model:step.model, prompt,
-        maxTokens:budget.maxTokens, timeoutMs:budget.timeoutMs}, {env:credentials});
+        maxTokens:budget.maxTokens, timeoutMs:budget.timeoutMs}, {env:credentials,policy});
     } catch (error) {
       status = 'failed';
-      reason = error.message;
+      reason = invoke === invokeModel && !check(error.message) ? error.message : '模型请求失败。';
       break;
     }
     const {inputTokens,outputTokens} = answer;
-    Object.assign(record, {actualModel:answer.model, inputTokens, outputTokens,
-      text:answer.text, outputId:digest(answer.text)});
+    // 先检查整份输出和 JSON 解码后的修订意见。命中时仅保留已发生的次数与用量。
+    if (plan.mode === 'refine' && i === 1)
+      feedback = readFeedback(answer.text,task.checks.length,candidate);
+    const sensitive = check(answer.model,answer.text) || feedback?.some(item => check(item.evidence,item.fix));
+    Object.assign(record, {inputTokens,outputTokens});
+    if (sensitive) record.redacted = true;
+    else Object.assign(record, {actualModel:answer.model,text:answer.text,outputId:digest(answer.text)});
     if (i === 2) {
       record.revisionOf = results[0].outputId;
       record.feedbackFrom = results[1].outputId;
@@ -203,6 +227,11 @@ export async function runDispatch(task, config, approvedId, { env = process.env,
       reason = '返回用量超出预设，停止追加请求';
       break;
     }
+    if (sensitive) {
+      status = 'blocked';
+      reason = '回复未通过外发检查，已隐藏内容并停止后续请求。';
+      break;
+    }
     if (plan.steps.length > 1 && !text(answer.model)) {
       status = 'unconfirmed';
       reason = '服务缺少模型标识，无法确认跨模型协作，停止追加请求';
@@ -217,7 +246,6 @@ export async function runDispatch(task, config, approvedId, { env = process.env,
       }
     }
     if (plan.mode === 'refine' && i === 1) {
-      feedback = readFeedback(answer.text,task.checks.length,candidate);
       if (feedback === null) {
         status = 'inconclusive';
         reason = '复核结论不全、证据不足或引用无法定位，停止修订';
