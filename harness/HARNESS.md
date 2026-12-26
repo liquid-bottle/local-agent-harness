@@ -90,6 +90,14 @@ node "$H/scripts/learn.mjs" report
 
 网页分别检查[文字放大](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)与[窄屏重排](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)。软件沿用[平台的字号层次](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography)，确认放大后读数、输入和按钮都还在。投影先看最后一排要读的证据。导出 PDF 后，核对放大后的字形与复制得到的文字。
 
+**演示怎样安排画面。** 讲一件修复过的瓷器，可以先让观众看整件器物，猜接缝在哪里。下一页放大口沿，让大家沿着纹样找接缝。讲者备注写清判断依据和修复记录的出处。如果是给修复师比较方案，两张局部照片就该在同一页，方向、比例和拍摄条件要能对照。缺少尺度依据时别从照片推断裂缝宽度。
+
+这种取舍参考了 [Frontend Slides 对现场讲解与独立阅读的区分](https://github.com/zarazhangrui/frontend-slides/blob/main/SKILL.md)、[归藏对图片上文字位置和讲者备注的处理](https://github.com/op7418/guizang-ppt-skill/blob/main/SKILL.md)和 [Academic PPTX 对论点与证据的安排](https://github.com/Gabberflast/academic-pptx-skill/blob/main/SKILL.md)。前两份主要做网页幻灯片。需要编辑的演示保留原生文字、图表和独立图片，放映时核对中文字形与裁切。
+
+**中文内页怎样试排。** [W3C《中文排版需求》](https://www.w3.org/TR/clreq/)介绍了常用的五号字和行长范围。[The Type 的示例](https://www.thetype.com/2017/07/12513/)说明栏宽不合适时两端对齐会怎样影响字距。以五号字为例，正文一栏排 32 个全角字约需 119 毫米，排 36 个约需 133 毫米。实际断行还受中西文混排和标点影响。拿原稿最密的一页验证，不能只看算式。
+
+纸张不变，先让相邻的短节接排，调整题头和页边，保留小标题和下段的联系。再试字号与行距。比较两版时一边看连续几段是否好读，一边核对表头、题注和注释有没有被挤到下一页。用户指定字号或有低视力阅读需要时，保留大字，必要时多排几页。
+
 可在目标项目根做只读预检。下例中的文件名换成本项目已有成品。先在 Harness 根设置 `$H = $PWD.ProviderPath`，再切换到目标项目。
 
 ```powershell
