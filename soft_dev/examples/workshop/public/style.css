@@ -1,0 +1,68 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #efeee7;
+  color: #183736;
+  font: 1rem/1.6 system-ui, "Microsoft YaHei", sans-serif;
+}
+main {
+  width: min(100% - 2rem, 36rem);
+  margin: clamp(1rem, 8vh, 6rem) auto 2rem;
+}
+header, .series, .controls, .cover {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header { margin: 0 0 1rem; gap: .5rem; flex-wrap: wrap; font-size: .9rem; }
+.series { font-size: 1.05rem; font-weight: 700; gap: .6rem; letter-spacing: .06em; }
+.mark {
+  width: 1.15rem;
+  height: 1.15rem;
+  background: repeating-linear-gradient(90deg,#b94d33 0 22%, transparent 22% 38%);
+  transform: skewX(-15deg);
+}
+article {
+  overflow: hidden;
+  background: #fffef9;
+  border-radius: .65rem;
+  box-shadow: 0 3px 5px #213b3609, 0 14px 40px #32433e0c;
+}
+.cover { background: #e2d8bc; padding: 1.3rem 4% 1.3rem 7%; }
+.cover-copy { flex: 1; }
+svg { width: 51%; height: auto; display: block; }
+p, h1 { margin: 0; }
+.number { font-size: .82rem; letter-spacing: .08em; font-weight: 650; }
+h1 {
+  margin-top: .8rem;
+  font: 700 clamp(2rem, 9vw, 3.65rem)/1.16 "Songti SC", "SimSun", serif;
+  letter-spacing: .03em;
+}
+section { padding: 1.5rem 7% 1.75rem; }
+.summary { padding-bottom: 1.35rem; border-bottom: 1px dashed #b3b6a5; }
+.controls { margin-top: 1.4rem; gap: .9rem; flex-wrap: wrap; }
+#status { font-weight: 650; flex: 1 1 12rem; }
+button {
+  flex: 1 1 9rem;
+  max-width: 11rem;
+  min-height: 3.2rem;
+  border: 0;
+  border-radius: .35rem;
+  background: #1a4a46;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:enabled[aria-disabled="false"]:hover { background: #102f2d; }
+button:focus-visible { outline: 3px solid #a03f26; outline-offset: 4px; }
+button[aria-disabled="true"] { background: #e1ece5; color: #183736; cursor: default; }
+footer { margin: 1.25rem .25rem; color: #52615b; font-size: .86rem; }
+@media (max-width: 30rem) {
+  button { max-width: none; flex-basis: 100%; }
+  .controls { gap: .75rem; }
+  section { padding-block: 1.2rem; }
+}
+@media (max-width: 19rem) {
+  svg { display: none; }
+}

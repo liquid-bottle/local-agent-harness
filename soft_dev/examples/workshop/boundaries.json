@@ -1,0 +1,30 @@
+{
+  "forbidden": [
+    {
+      "name": "no-cycles",
+      "severity": "error",
+      "from": {},
+      "to": { "circular": true }
+    },
+    {
+      "name": "browser-stays-in-public",
+      "comment": "浏览器只能从 public 内导入。报名操作走 HTTP。",
+      "severity": "error",
+      "from": { "path": "(^|/)workshop/public/" },
+      "to": { "pathNot": "(^|/)workshop/public/" }
+    },
+    {
+      "name": "only-booking-uses-sqlite",
+      "comment": "SQLite 只由报名模块持有。其他入口复用 status 和 register。",
+      "severity": "error",
+      "from": { "path": "(^|/)workshop/", "pathNot": "(^|/)workshop/booking[.]mjs$" },
+      "to": { "path": "^(node:)?sqlite$" }
+    },
+    {
+      "name": "booking-independent-of-transport",
+      "severity": "error",
+      "from": { "path": "(^|/)workshop/booking[.]mjs$" },
+      "to": { "path": "(^|/)workshop/(public/|http[.]mjs$|start[.]mjs$)|^(node:)?https?$" }
+    }
+  ]
+}

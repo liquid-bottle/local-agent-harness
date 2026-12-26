@@ -1,0 +1,4 @@
+interface:
+  display_name: "软件工程"
+  short_description: "针对已定功能设计架构，复用现有能力，小步实现并验证前后端变更"
+  default_prompt: "使用 $software-engineering 在当前项目中实现一个可单独验收的功能，说明复用依据和验证结果。"

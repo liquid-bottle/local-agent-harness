@@ -1,0 +1,12 @@
+.harness/
+evals/runs/
+.env
+.env.*
+*.local.json
+*.log
+*.tmp
+*.pem
+*.key
+node_modules/
+.DS_Store
+Thumbs.db

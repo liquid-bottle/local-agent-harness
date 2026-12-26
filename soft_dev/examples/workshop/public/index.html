@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>做一本线装书 · 周末手作课</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/page.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="series"><span class="mark" aria-hidden="true"></span>周末手作课</span>
+      <span>体验账号 {{member}}</span>
+    </header>
+    <article aria-labelledby="title">
+      <div class="cover">
+        <div class="cover-copy">
+          <p class="number">纸艺 　01 / 03</p>
+          <h1 id="title">做一本<br>线装书</h1>
+        </div>
+        <svg viewBox="0 0 270 268" fill="none" aria-hidden="true">
+          <g transform="rotate(13 150 122)">
+            <rect x="93" y="27" width="142" height="198" rx="2" fill="#b94d33"/>
+            <path d="M104 27v198M110 27v198" stroke="#e58a65"/>
+            <path d="M223 127a51 51 0 1 1-102 0 51 51 0 0 1 102 0Z" fill="#edb16d"/>
+          </g>
+          <g transform="rotate(-12 108 144)">
+            <rect x="37" y="38" width="145" height="201" rx="2" fill="#152f34"/>
+            <path d="M39 228h141v8H39z" fill="#fef4d6"/>
+            <path d="M44 232h135" stroke="#c9b68e"/>
+            <rect x="37" y="31" width="145" height="198" rx="2" fill="#265560"/>
+            <path d="M54 31v198" stroke="#133b47" stroke-width="2"/>
+            <path d="M122 43h38v95h-38z" fill="#f5e6bd"/>
+            <path d="M128 49h26v83h-26zM144 57v41m-6-41v61" stroke="#a75a43" stroke-width="1.5"/>
+            <path d="M37 51h14v161H37m0-107h14m-14 54h14M51 51V31m0 181v17" stroke="#fff3ca" stroke-width="2.5"/>
+            <g fill="#112e34">
+              <circle cx="51" cy="51" r="3"/><circle cx="51" cy="105" r="3"/>
+              <circle cx="51" cy="159" r="3"/><circle cx="51" cy="212" r="3"/>
+            </g>
+            <path d="M63 174q24-22 53 0t66 0m-119 9q24-22 53 0t66 0m-119 9q24-22 53 0t66 0" stroke="#7da098"/>
+          </g>
+        </svg>
+      </div>
+      <section aria-label="报名">
+        <p class="summary">从折页、打孔到穿针引线，亲手装订一本小册子。</p>
+        <div class="controls">
+          <p id="status" role="status" aria-atomic="true">正在查询名额…</p>
+          <button type="button" aria-disabled="true">查询中…</button>
+        </div>
+        <noscript>请启用 JavaScript 以查询名额和报名。</noscript>
+      </section>
+    </article>
+    <footer>本地演示 · 两个体验账号共享最后一个名额，重启后重置。</footer>
+  </main>
+</body>
+</html>

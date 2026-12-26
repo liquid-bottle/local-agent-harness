@@ -1,16 +1,22 @@
 # Local Agent Harness
 
-在多个项目中共用 AI 助手的工作方法，每个项目单独保存进度、约定和返工经验。面向使用中文的开发者和写作者。规则是 Markdown，工具用 PowerShell 和 Node.js 编写。
+三个可以独立使用的 Harness。通用入口根据本次任务选择需要的材料。需求决定产品该做什么，工程负责怎样实现和验证。
 
-[现有功能与新增建议](FEATURES.md)列出了每项能力的入口、启用条件和验证方式。常见任务可以直接复用[资料对比](prompts/compare-evidence.md)、[局部修改](prompts/scoped-change.md)、[笔记成稿](prompts/rewrite.md)和[视觉改版](prompts/visual-brief.md)四份提示。
+| 从哪里开始 | 适合的任务 | 试着这样说 |
+| --- | --- | --- |
+| [harness · 通用工作方法](harness/README.md) | 理解目标、选择技能、保持项目隔离、检查交付 | 帮我接手这个项目，先确认上次做到哪里。 |
+| [soft_req · 软件需求分析](soft_req/README.md) | 产品定位、功能盘点、优先级、业务规则和验收 | 现有入口找不到，要不要再做一个导出中心？ |
+| [soft_dev · 软件工程](soft_dev/README.md) | 架构、复用、迭代开发、前后端、测试、迁移和发布 | 实现订单导出，保留筛选、顺序和编号，补回归测试。 |
 
-网页、演示和文档各有[设计与验收方法](HARNESS.md#怎样做一套有辨识度的成品)。从一场印刷课的报名体验，可以看出[怎样判断一件作品已经做完](knowledge/decision/delivery-quality.md)。
+## 日常怎样使用
 
-比如周报要求工单号保留前导零，某一份需要英文。下次接手时，助手仍应保留 `0042`，语言则按新任务决定。项目换了时区就更新原来的约定，工具下线就把失效的说明移出检索。可以用[四次独立对话](evals/README.md#跨会话检查记忆)试试这个过程。
+使用通用入口时直接描述目标。只要需求建议就停在需求。功能已经明确就直接开发。两者都要时，先给出范围、排除项和验收条件，再依照用户要求设计或实现。仅做翻译等无关工作不会要求读两套软件资料。
 
-## 先在本地试用
+例如“先确定工作坊报名工具的最小范围，再做出可演示版本”。[需求侧](soft_req/examples/workshop.md)写清在争最后一个名额和断网时参与者应该看到什么。[工程侧](soft_dev/examples/workshop/README.md)沿用 A1 至 A4，展示从页面、存储到测试的实现。交接只靠验收条件，两份目录都能单独拿走。
 
-在仓库根目录打开 PowerShell。建议使用 PowerShell 7.4 或更高版本、Node.js 24 和 Git。无需安装 npm 依赖，也不用提供模型密钥。
+## 在本机接入
+
+先在仓库根目录使用 PowerShell 7 和 Node.js 24 试用。完整回归还需 Git。
 
 ```powershell
 ./scripts/Test-Harness.ps1 -Offline
@@ -18,40 +24,20 @@ node scripts/dispatch.mjs --demo
 ./tests/Run.ps1 -Offline -NoRecord
 ```
 
-第一条核对规则和 10 个技能的入口。第二条演示如何发现报表中一行重复、一行缺失。把 `--demo` 换成 `--demo-refine` 可看复核意见如何用于修订。两个演示都用预设回答。第三条运行本地回归。只想了解方法，可以从[工作约定](AGENTS.md)读起。
-
-## 让 Codex 在其他项目中使用
-
-先查看[入口模板](templates/CodexGlobal.md)。确定要让当前用户的 Codex 读取这些规则后，把仓库放在长期保留的位置。以下命令适用于已经初始化 Codex 用户目录的环境。
+要让 Codex 在其他项目中也能按需选择，先看[安装说明](harness/README.md)和[全局指令模板](harness/templates/CodexGlobal.md)。在已经初始化 Codex 用户目录的环境下，保留这三个目录的相对位置，在仓库根运行以下命令。
 
 ```powershell
-# 在仓库根目录执行
 [IO.Directory]::CreateDirectory((Join-Path $HOME '.agents/skills')) | Out-Null
 ./scripts/Install-Harness.ps1
 ./scripts/Install-Harness.ps1 -Check
 ```
 
-安装脚本在 Codex 用户目录创建 `AGENTS.md`，并把 `~/.agents/skills/harness` 联接到本仓库的技能目录。已有其他指令或同名入口时会停止。保留现有配置，核对模板后自行合并。安装后的指令引用本地仓库，更新代码前请检查变更。
+安装器只连接通用入口，遇到已有的不同配置会停止。新会话中，[按需选择规则](harness/.agents/skills/software-project/SKILL.md)会优先使用目标项目自带的对应技能。三份目录分开放时可以在通用目录指定独立路径。只想使用一套可直接按表格中的分册说明操作。
 
-在目标项目新开对话即可。项目自己的约定优先。若已安装 Codex CLI，可在本仓库运行 `./tests/Test-HarnessProjects.ps1 -WithCodex`，用两个临时目录验证加载和隔离。其他客户端可按[协作指南](COLLABORATION.md)使用各自的项目入口。
+## 从原来的单目录版本升级
 
-## 哪些内容会保留
+通用文件已迁到 `harness/`，原来位于根目录的安装、检查、演示和测试命令仍可使用。手动引用的通用脚本和技能路径请在原相对路径前加 `harness/`。若用户级指令或技能联接原本指向此 Git 副本的根目录，先按[维护说明](harness/HARNESS.md)核对旧指令和联接，再把通用根改为其中的 `harness/`，保留自定义内容。没有更改位置的独立安装无需迁移。
 
-| 项目内的位置 | 用途 |
-| --- | --- |
-| `.harness/memory/` | 经核实、能影响后续工作的约定和事实 |
-| `.harness/tasks/` | 长任务的当前状态、验证证据和下一步 |
-| `.harness/closed/` | 已完成的任务，子目录 `memory/` 保存停用的记忆 |
-| `.harness/learning/` | 脱敏后的失败案例和复盘记录 |
+每套工具只在目标项目保存自己的工作记录，不需要在目录之间复制项目资料。新增同级工具时，保留独立说明、技能、示例与检查。若需要自动选择，再添加明确的适用条件和反例。维护者可参阅[公开同步流程](harness/PUBLISH.md)。
 
-助手在工作期间按需维护这些文件。没有常驻进程，不扫描聊天历史。笔记是本地明文，目录隔离不能代替系统权限。请勿在笔记中保存密钥或个人资料。发布前仍需检查 Git 暂存区，忽略规则对已跟踪的文件无效。
-
-## 继续阅读
-
-- [使用与维护](HARNESS.md)涵盖任务澄清、按领域选择风格、交接和卸载。
-- [多模型调度](DISPATCH.md)说明复核、调用预算和数据范围。示例模型默认禁用，真实请求需另外配置和授权。
-- [记录与复盘](LEARNING.md)介绍如何用失败样本和对照题验证规则改动，默认不设置定时任务。
-- [开源同步](PUBLISH.md)介绍如何筛选公开文件、先看差异再推送。默认关闭，安装共享技能不会启用发布。
-- [知识库](knowledge/README.md)提供架构、技术决策和故障记录的写法。
-
-采用 [MIT 许可证](LICENSE)。
+[MIT 许可](LICENSE)。改编材料的出处和许可分别见[需求来源](soft_req/.agents/skills/software-requirements/references/sources.md)和[工程来源](soft_dev/.agents/skills/software-engineering/references/sources.md)。
