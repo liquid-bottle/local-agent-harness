@@ -84,17 +84,24 @@ node "$H/scripts/learn.mjs" report
 
 [视觉设计技能](.agents/skills/design-pages/SKILL.md)按需使用，保留原稿、品牌和本次委托的范围。更多取舍见[已有设计 Harness 的做法与实测](knowledge/decision/delivery-quality.md)。
 
+### 怎样检查阅读体验
+
+先用一段真实正文和一处容易看错的数据试排。连续读两段，眼睛在换行时是否需要回头找？临时遮住装饰，标题与正文的关系还清楚吗？正文先靠字体、段落和留白组织。文档默认不用装饰性色条。需要标出选中、错误或变化时，文字本身也要说清状态。
+
+网页分别检查[文字放大](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)与[窄屏重排](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)。软件沿用[平台的字号层次](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography)，确认放大后读数、输入和按钮都还在。投影先看最后一排要读的证据。导出 PDF 后，核对放大后的字形与复制得到的文字。
+
 可在目标项目根做只读预检。下例中的文件名换成本项目已有成品。先在 Harness 根设置 `$H = $PWD.ProviderPath`，再切换到目标项目。
 
 ```powershell
 & "$H/scripts/Test-HarnessDesign.ps1" -Foreground '#777777' -Background '#FFFFFF'
-& "$H/scripts/Test-HarnessDesign.ps1" -Path 'output/report.pdf'
+& "$H/scripts/Test-HarnessDesign.ps1" -Path 'output/report.pdf' -TextSample '总计','0042','12 kg'
 & "$H/scripts/Test-HarnessDesign.ps1" -Path 'output/brief.pptx' -MinSlidePt 18
 ```
 
 - 第一个组合约为 4.48∶1，不能四舍五入成 4.5 让普通网页文字通过。工具只接受两个不透明的六位十六进制色值。照片和半透明层要检查实际合成后的最差位置。
-- PDF 依赖 Poppler 的 `pdftotext`。逐页列出无可提取文本、疑似替换字符、文字位置超界的线索。图片页可能本来就没有文本。工具不做 OCR。
-- PPTX 按文件里的放映顺序读 XML，提示显式小字号、未直接指定字号的文字和越界的顶层未旋转文字框。默认 18 pt 只是复查起点，不能据此判定投影效果。母版、旋转、组合、实际换行和文字遮挡另看渲染结果。
+- PDF 依赖 Poppler 的 `pdftotext`。逐页列出空文本层、疑似替换字符和文字超界。可选 `-TextSample` 最多 12 个短语，每个最多 256 个字符。`TextChecks` 只按序号返回匹配页码，在同一文字块内忽略空白、区分大小写。找不到时核对文字块、扫描图和实际复制结果。它不做 OCR，也不能验证空格是否保留。
+- 检查 PDF 时若装有 [pdffonts](https://manpages.debian.org/unstable/poppler-utils/pdffonts.1.en.html)，`FontReport.Entries` 列出字体名称、是否嵌入、是否为子集和显式 Unicode 映射。子集嵌入适合定稿。没有显式映射仍可能复制正确。`Status` 为 `checked` 时才汇总数量，`partial`、`failed` 或 `unavailable` 时打开阅读器的字体属性复核。
+- PPTX 按文件里的放映顺序读 XML，提示显式小字号、未直接指定字号的文字和越界的顶层未旋转文字框。默认 18 pt 是复查起点。`LatinFonts` 和 `EastAsianFonts` 只列文本片段直接指定的字体。`check-east-asian-font` 提示有东亚文字依赖主题、继承或回退。切到目标设备放映，核对实际换行与遮挡。若要交接编辑，按[字体授权和嵌入选项](https://support.microsoft.com/en-gb/office/fonts/benefits-of-embedding-custom-fonts)确认对方改字后也能用。
 - `NeedsVisualReview` 始终为真。命令成功只说明读取结束，仍须看每页的 `Flags`、实际成品与可访问性。环境缺少依赖时说明具体缺口。
 
 ## 怎么知道上次的错误有没有再犯

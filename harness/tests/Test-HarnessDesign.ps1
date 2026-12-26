@@ -27,8 +27,8 @@ try {
     try {
         Add-CheckPart 'ppt/presentation.xml' '<presentation xmlns:r="urn:rel"><sldIdLst><sldId id="5" r:id="second"/><sldId id="7" r:id="first"/></sldIdLst><sldSz cx="8000" cy="4500"/></presentation>'
         Add-CheckPart 'ppt/_rels/presentation.xml.rels' '<Relationships><Relationship Id="first" Type="urn:test/slide" Target="slides/slide1.xml"/><Relationship Id="second" Type="urn:test/slide" Target="/ppt/slides/slide2.xml"/></Relationships>'
-        Add-CheckPart 'ppt/slides/slide1.xml' '<sld><spTree><sp><spPr><xfrm><off x="0" y="0"/><ext cx="8000" cy="4500"/></xfrm></spPr><r><rPr sz="2400"/><t>sample</t></r></sp></spTree></sld>'
-        Add-CheckPart 'ppt/slides/slide2.xml' '<sld><spTree><sp><spPr><xfrm><off x="100" y="0"/><ext cx="8000" cy="4500"/></xfrm></spPr><r><rPr sz="1400"/><t>不输出正文</t></r><r><t>继承</t></r></sp></spTree></sld>'
+        Add-CheckPart 'ppt/slides/slide1.xml' '<sld><spTree><sp><spPr><xfrm><off x="0" y="0"/><ext cx="8000" cy="4500"/></xfrm></spPr><r><rPr sz="2400"><latin typeface="Body Sans"/><ea typeface="Book CJK"/></rPr><t>样本 A</t></r><r><rPr sz="2000"><latin typeface="Body Sans"/></rPr><t>12.8</t></r></sp></spTree></sld>'
+        Add-CheckPart 'ppt/slides/slide2.xml' '<sld><spTree><sp><spPr><xfrm><off x="100" y="0"/><ext cx="8000" cy="4500"/></xfrm></spPr><r><rPr sz="1400"><latin typeface="Body Sans"/><ea typeface="+mn-ea"/></rPr><t>不输出正文</t></r><r><t>继承</t></r></sp></spTree></sld>'
     } finally { $archive.Dispose() }
     $before = (Get-FileHash -LiteralPath $path).Hash
     $result = & $tool -ProjectRoot $work -Path '示例 文件.pptx'
@@ -37,6 +37,11 @@ try {
         $result.Pages[0].Flags -notcontains 'inherited-size' -or
         ($result | ConvertTo-Json -Depth 6) -match '不输出正文' -or (Get-FileHash -LiteralPath $path).Hash -ne $before) {
         throw '放映顺序、提示位置、继承字号或只读边界不符。'
+    }
+    if ($result.Pages[0].UnresolvedEastAsianRuns -ne 2 -or 'check-east-asian-font' -notin $result.Pages[0].Flags -or
+        $result.Pages[0].EastAsianFonts.Count -ne 0 -or $result.Pages[1].UnresolvedEastAsianRuns -ne 0 -or
+        ($result.Pages[1].EastAsianFonts -join ',') -cne 'Book CJK' -or ($result.Pages[1].LatinFonts -join ',') -cne 'Body Sans') {
+        throw '显式中西文字体、主题引用与继承没有区分开。'
     }
     $adjusted = & $tool -ProjectRoot $work -Path '示例 文件.pptx' -MinSlidePt 12
     if ($adjusted.Pages[0].SmallRuns) { throw '自定义字号门槛没有生效。' }
@@ -66,10 +71,32 @@ try {
             ($proof | ConvertTo-Json -Depth 6).Contains('PrintProof') -or [IO.File]::ReadAllText($pdfPath) -cne $pdf) {
             throw 'PDF 文本层、空页或只读边界判断有误。'
         }
+        $sample = & $tool -ProjectRoot $work -Path 'proof.pdf' -TextSample 'Print Proof','MissingCode','printproof'
+        if ($sample.TextChecks.Count -ne 3 -or $sample.TextChecks[2].Pages.Count -ne 0 -or ($sample.TextChecks[0].Pages -join ',') -ne '1' -or
+            $sample.TextChecks[1].Pages.Count -ne 0 -or $sample.TextChecks[1].Number -ne 2 -or
+            ($sample | ConvertTo-Json -Depth 8) -match 'PrintProof|MissingCode') {
+            throw 'PDF 摘录定位或隐私边界错误。'
+        }
+        foreach ($invalid in '   ',('a' * 257)) {
+            try { $null = & $tool -ProjectRoot $work -Path 'proof.pdf' -TextSample $invalid; throw '未拒绝无效的抽样。' }
+            catch { if ($_.Exception.Message -notmatch '非空短句') { throw } }
+        }
+        if (Get-Command pdffonts -CommandType Application -ErrorAction SilentlyContinue) {
+            $report = $proof.FontReport
+            if ($report.Status -ne 'checked' -or $report.Entries.Count -ne 1 -or
+                $report.Entries[0].Name -cne 'Helvetica' -or $report.Entries[0].Embedded -ne $false -or
+                $report.Entries[0].Subset -ne $false -or $report.Entries[0].UnicodeMap -ne $false -or
+                $report.UnembeddedCount -ne 1 -or $report.NoMapCount -ne 1) {
+                throw '未嵌入和无显式映射应能独立检出。'
+            }
+        } elseif ($proof.FontReport.Status -ne 'unavailable') { throw '缺少字体工具时必须明确标出。' }
+        if ([IO.File]::ReadAllText($pdfPath) -cne $pdf) { throw '抽查改变了 PDF。' }
         'PDF 双页样本检查通过。'
     } else {
         '无 pdftotext，未执行 PDF 实样检查。'
     }
+    try { $null = & $tool -ProjectRoot $work -Path '示例 文件.pptx' -TextSample 'word'; throw '演示未拒绝文字抽查。' }
+    catch { if ($_.Exception.Message -notmatch '只适用于 PDF') { throw } }
     try { $null = & $tool -ProjectRoot $work -Path '../file.pdf'; throw '接受了项目外文件。' }
     catch { if ($_.Exception.Message -notmatch '上级路径') { throw } }
 } finally {
@@ -79,4 +106,4 @@ try {
     if ($pdfPath -and (Test-Path -LiteralPath $pdfPath)) { Remove-Item -LiteralPath $pdfPath }
     [IO.Directory]::Delete($work)
 }
-'设计检查通过，已核对颜色门槛、放映顺序、文本框、继承字号及只读边界。'
+'设计检查通过，已核对颜色门槛、放映顺序、字体声明、文本框、继承字号及只读边界。'

@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory,ParameterSetName='Color')][ValidatePattern('\A#[\da-fA-F]{6}\z')][string] $Background,
     [Parameter(Mandatory,ParameterSetName='File')][ValidateNotNullOrEmpty()][string] $Path,
     [Parameter(ParameterSetName='File')][ValidateRange(1,100)][double] $MinSlidePt = 18,
+    [Parameter(ParameterSetName='File')][ValidateCount(1,12)][string[]] $TextSample,
     [Parameter(ParameterSetName='File')][string] $ProjectRoot = $PWD.ProviderPath
 )
 
@@ -75,9 +76,23 @@ function Get-SlideChecks {
         $known = 0
         $outside = 0
         $small = 0
+        $latin = [Collections.Generic.HashSet[string]]::new()
+        $eastAsian = [Collections.Generic.HashSet[string]]::new()
+        $unresolved = 0
         $runs = @($slide.SelectNodes('//*[local-name()="r" and *[local-name()="t" and normalize-space()]]'))
         foreach ($run in $runs) {
-            $font = $run.SelectSingleNode('./*[local-name()="rPr"]/@sz')
+            $props = $run.SelectSingleNode('./*[local-name()="rPr"]')
+            $font = $null
+            $cjk = $null
+            if ($props) {
+                $font = $props.GetAttributeNode('sz')
+                $cjk = $props.SelectSingleNode('./*[local-name()="ea"]/@typeface').Value
+                $face = $props.SelectSingleNode('./*[local-name()="latin"]/@typeface').Value
+                if ($face -and !$face.StartsWith('+')) { $null = $latin.Add($face) }
+            }
+            # 主题、母版与字体回退都可能决定最终字形。这里只列直接声明。
+            if ($cjk -and !$cjk.StartsWith('+')) { $null = $eastAsian.Add($cjk) }
+            elseif ($run.InnerText -match '[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]|[\ud840-\ud88f][\udc00-\udfff]') { $unresolved++ }
             if ($font) {
                 $known++
                 if ([long]$font.Value -lt $MinSlidePt * 100) { $small++ }
@@ -95,10 +110,43 @@ function Get-SlideChecks {
         if ($outside) { $flags += 'box-outside' }
         if ($small) { $flags += 'small-text' }
         if ($known -lt $runs.Count) { $flags += 'inherited-size' }
+        if ($unresolved) { $flags += 'check-east-asian-font' }
         [pscustomobject]@{
             Page=$index; Flags=$flags; ExplicitSizes=$known; SmallRuns=$small; OutsideBoxes=$outside
+            LatinFonts=@($latin | Sort-Object); EastAsianFonts=@($eastAsian | Sort-Object); UnresolvedEastAsianRuns=$unresolved
         }
     }
+}
+
+function Get-PdfFontReport {
+    # pdffonts 缺失时，仍保留 pdftotext 的页级结果。未检查的数量不能报成零。
+    $result = [pscustomobject]@{
+        Status='unavailable'; Entries=@(); UnembeddedCount=$null; NoMapCount=$null
+    }
+    $tool = Get-Command pdffonts -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (!$tool) { return $result }
+    $result.Status = 'failed'
+    try { $rows = @(& $tool.Source $file.FullName 2>$null) }
+    catch { return $result }
+    if ($LASTEXITCODE -ne 0 -or $rows.Count -lt 2 -or $rows[0] -notmatch 'emb\s+sub\s+uni\s+object ID') { return $result }
+
+    $result.Status = 'checked'
+    # 类型列可含空格，文件中的字体名可能带子集前缀。无法识别的行不作安全判断。
+    $pattern = '^(?<name>.+?)\s+(?:Type 1C?|Type 3|TrueType|CID Type 0C?|CID TrueType|unknown)(?: \(OT\))?\s+\S+\s+' +
+               '(?<emb>yes|no)\s+(?<sub>yes|no)\s+(?<uni>yes|no)\s+\d+\s+\d+\s*$'
+    $result.Entries = @(foreach ($row in ($rows | Select-Object -Skip 2)) {
+        if (!$row.Trim()) { continue }
+        if ($row -notmatch $pattern) { $result.Status = 'partial'; continue }
+        [pscustomobject]@{
+            Name=$Matches.name.Trim(); Embedded=($Matches.emb -eq 'yes')
+            Subset=($Matches.sub -eq 'yes'); UnicodeMap=($Matches.uni -eq 'yes')
+        }
+    })
+    if ($result.Status -eq 'checked') {
+        $result.UnembeddedCount = @($result.Entries | Where-Object { !$_.Embedded }).Count
+        $result.NoMapCount = @($result.Entries | Where-Object { !$_.UnicodeMap }).Count
+    }
+    $result
 }
 
 function Get-PdfChecks {
@@ -119,6 +167,17 @@ function Get-PdfChecks {
                 [double]$word.xMax -gt [double]$page.width + 0.5 -or
                 [double]$word.yMax -gt [double]$page.height + 0.5) { $outside++ }
         }
+        if ($checks.Count) {
+            # 只在同一文本块中匹配，忽略排版空白，不拼接不同栏或跨页内容。
+            foreach ($block in $page.SelectNodes('.//*[local-name()="block"]')) {
+                $characters = $block.InnerText -replace '\s',''
+                for ($i = 0; $i -lt $checks.Count; $i++) {
+                    if ($characters.Contains($samples[$i]) -and $index -notin $checks[$i].Pages) {
+                        $checks[$i].Pages += $index
+                    }
+                }
+            }
+        }
         if (!$words.Count) { $flags += 'check-text-layer' }
         if ($page.InnerText.Contains([char]0xfffd)) { $flags += 'replacement-character' }
         if ($outside) { $flags += 'text-outside' }
@@ -127,10 +186,23 @@ function Get-PdfChecks {
 }
 
 if ($file.Extension -eq '.pptx') {
+    if ($TextSample) { throw '文字抽查只适用于 PDF，请传入导出的 PDF。' }
     $archive = [IO.Compression.ZipFile]::OpenRead($file.FullName)
     try { $pages = @(Get-SlideChecks) } finally { $archive.Dispose() }
 } elseif ($file.Extension -eq '.pdf') {
+    $samples = @(foreach ($sample in $TextSample) {
+        if ([string]::IsNullOrWhiteSpace($sample) -or $sample.Length -gt 256) { throw '请用不超过 256 个字符的非空短句抽查。' }
+        $sample -replace '\s',''
+    })
+    $checks = @(for ($i = 0; $i -lt $samples.Count; $i++) {
+        [pscustomobject]@{Number=$i+1; Pages=@()}
+    })
     $pages = @(Get-PdfChecks)
 } else { throw '仅支持 PDF 或 PPTX。其他版式可先导出 PDF。' }
 if (!$pages.Count) { throw '没有找到可核对的页面。' }
-[pscustomobject]@{PageCount=$pages.Count; NeedsVisualReview=$true; Pages=$pages}
+$report = [ordered]@{PageCount=$pages.Count; NeedsVisualReview=$true; Pages=$pages}
+if ($file.Extension -eq '.pdf') {
+    $report.FontReport = Get-PdfFontReport
+    $report.TextChecks = $checks
+}
+[pscustomobject]$report
