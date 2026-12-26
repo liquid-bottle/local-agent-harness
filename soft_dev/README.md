@@ -41,6 +41,9 @@ node ./scripts/install.mjs "$project" --apply
 | [前端](.agents/skills/software-engineering/references/frontend.md) 与 [后端](.agents/skills/software-engineering/references/backend.md) | 状态、交互、可访问性、契约、幂等与并发 | 沿用项目已有的设计系统和接口定义 |
 | [数据演进](.agents/skills/software-engineering/references/data.md) 与 [运行](.agents/skills/software-engineering/references/operations.md) | 混合版本、对账、持续集成、观测和回退 | [迁移与发布检查](.agents/skills/software-engineering/assets/rollout.md) |
 | [测试与评审](.agents/skills/software-engineering/references/verification.md) 和 [安全](.agents/skills/software-engineering/references/security.md) | 真实入口、失败副作用、权限隔离、可复现缺陷 | 测试、现有评审记录或简短的证据表 |
+| [独立验收](.agents/skills/software-engineering/references/qa.md) | “逐条检查原始要求，只报问题，不修” | [验收证据](.agents/skills/software-engineering/assets/qa.md)，分开记录覆盖范围与实测结果 |
+| [性能](.agents/skills/software-engineering/references/performance.md) | “导出变慢，先定位最耗时的一步” | 同条件基线、剖析位置、正确性对照和复测 |
+| [发布评估](.agents/skills/software-engineering/references/release.md) | “这个版本今天能上吗？先别发布” | [上线判断](.agents/skills/software-engineering/assets/release.md)，标出阻断项、缺失证据与恢复条件 |
 
 入口和参考页都可以离线阅读。迭代卡改写自 GitHub Spec Kit，架构决策改写自 MADR。项目里若已有等效流程，优先补到原处。[来源、取舍与许可](.agents/skills/software-engineering/references/sources.md) 列出了改写范围和依据。
 

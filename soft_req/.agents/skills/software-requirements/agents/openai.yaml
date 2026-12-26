@@ -1,4 +1,4 @@
 interface:
-  display_name: "软件需求分析"
-  short_description: "从用户的实际任务和已有功能出发，判断要做什么，定义范围和验收条件"
+  display_name: "软件需求与体验设计"
+  short_description: "从用户的实际任务和已有功能出发，确定产品范围、交互路径和业务验收条件"
   default_prompt: "使用 $software-requirements 梳理目标用户和现有做法，明确本轮应提供哪些能力、暂缓什么以及怎样验收。"

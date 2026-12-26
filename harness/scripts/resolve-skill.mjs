@@ -6,6 +6,7 @@ const harness = dirname(import.meta.dirname);
 export const skills = Object.freeze({
   soft_req: 'software-requirements',
   soft_dev: 'software-engineering',
+  soft_insight: 'software-insight',
 });
 
 const stat = path => lstatSync(path,{throwIfNoEntry:false});

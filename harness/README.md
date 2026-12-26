@@ -22,18 +22,21 @@ node scripts/dispatch.mjs --demo
 
 ## 按任务使用独立的 Harness
 
-直接说“导出按钮找不到，要不要另做一个页面”，助手只做需求分析。说“给订单列表加导出，保留筛选条件”，就直接进入工程实现。既要规划又要做出成品，先确定范围和验收，再按约定实施。只要方案时到方案为止。具体规则见[软件项目入口](.agents/skills/software-project/SKILL.md)。
+直接说目标，[软件项目入口](.agents/skills/software-project/SKILL.md)按交付物选择。只查用户反馈和产品效果时读洞察。决定做哪些功能、怎样交互时读需求。给出明确要求要实现、验收或评估发布时读工程。多项任务分阶段交接，只要方案时到方案为止。
 
-完整仓库中，`harness/`、`soft_req/`、`soft_dev/` 位于同一级。每份可以单独使用。使用其他位置时，在通用目录中新建不提交的 `harnesses.local.json`，只填写需要更改的项。路径用绝对路径，可用正斜杠。
+例如“分析这些工单，判断要不要再做导出中心”先从洞察提取障碍、反例和证据限制，再由需求阶段比较方案。直接说“导出按钮找不到，要不要新做一个页面”时只需需求分析。说“给订单列表加导出，保留筛选条件”就直接开发。
+
+完整仓库中，`harness/`、`soft_req/`、`soft_dev/`、`soft_insight/` 位于同一级。每份可以单独使用。使用其他位置时，在通用目录中新建不提交的 `harnesses.local.json`，只填写需要更改的项。路径用绝对路径，可用正斜杠。
 
 ```json
 {
   "soft_req": "<需求分析目录>",
-  "soft_dev": "<软件工程目录>"
+  "soft_dev": "<软件工程目录>",
+  "soft_insight": "<产品洞察目录>"
 }
 ```
 
-业务项目内已有的 `.agents/skills/software-requirements/` 和 `.agents/skills/software-engineering/` 分别优先。可在目标项目根用 `node "$H/scripts/resolve-skill.mjs" soft_req` 核对实际来源，开发用 `soft_dev`。这里的 `$H` 是通用 Harness 的根目录。
+目标项目 `.agents/skills/` 中已有的 `software-requirements`、`software-engineering` 和 `software-insight` 分别优先。在项目根用 `node "$H/scripts/resolve-skill.mjs" soft_insight` 核对实际来源。需求、工程分别换用 `soft_req`、`soft_dev`。这里的 `$H` 是通用 Harness 的根目录。解析工具只读指定的单个入口，任务意图由助手按规则判断。
 
 ## 让 Codex 在其他项目中使用
 

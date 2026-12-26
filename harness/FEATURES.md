@@ -52,7 +52,7 @@
 | 23 | [接手时检查依据](HARNESS.md#哪些结论还可以沿用) | 将检查与一组输入绑定，指出变化、缺失或无法核对的文件，减少重复验收 | 任务记录可选 `-Evidence` |
 | 24 | [模型外发检查](DISPATCH.md#发送前检查哪些内容) | 逐步检查组装后的提示和要传给下一位的回复。命中常见凭据、路径或排除词就停止转发 | 调度器默认检查，排除词按项目配置 |
 | 25 | [按改动选择测试](HARNESS.md#检查这套约定) | 维护 Harness 时先跑受影响的用例，遇到陌生文件回退全量，交付与发布仍完整回归 | 开发时选用 `-Changed` 或 `-FromGit` |
-| 26 | [按任务选择软件技能](.agents/skills/software-project/SKILL.md) | 需求定位、功能取舍用 `soft_req`，架构与实现用 `soft_dev`。两项都要时按已定范围交接 | 入口自动选择，[路径工具](scripts/resolve-skill.mjs)只读取选中的技能 |
+| 26 | [按任务选择软件技能](.agents/skills/software-project/SKILL.md) | 反馈与效果用 `soft_insight`，产品与交互用 `soft_req`，架构、实现、验收和发布用 `soft_dev` | 自动选择，[路径工具](scripts/resolve-skill.mjs)只读当前技能，按需分阶段交接 |
 
 **使用边界**　笔记是当前项目里的明文文件。换项目另开对话，已有聊天内容不会自动清空。助手按任务处理记忆，没有常驻监控。调度器适配 OpenAI、Anthropic、Gemini、xAI 和本机 Ollama，示例配置默认禁用。离线演示使用预设回复。
 

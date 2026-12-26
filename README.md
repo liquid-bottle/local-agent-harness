@@ -1,18 +1,23 @@
 # Local Agent Harness
 
-三个可以独立使用的 Harness。通用入口根据本次任务选择需要的材料。需求决定产品该做什么，工程负责怎样实现和验证。
+一个通用入口，三套可以独立使用的软件 Harness。直接说要解决的问题，助手按需读取相应分册和专题。每套都可单独使用，不要求从第一步开始。
 
 | 从哪里开始 | 适合的任务 | 试着这样说 |
 | --- | --- | --- |
 | [harness · 通用工作方法](harness/README.md) | 理解目标、选择技能、保持项目隔离、检查交付 | 帮我接手这个项目，先确认上次做到哪里。 |
-| [soft_req · 软件需求分析](soft_req/README.md) | 产品定位、功能盘点、优先级、业务规则和验收 | 现有入口找不到，要不要再做一个导出中心？ |
-| [soft_dev · 软件工程](soft_dev/README.md) | 架构、复用、迭代开发、前后端、测试、迁移和发布 | 实现订单导出，保留筛选、顺序和编号，补回归测试。 |
+| [soft_req · 产品需求与体验设计](soft_req/README.md) | 需求发现、定位、功能取舍、交互、原型和验收条件 | 现有入口找不到，要不要再做导出中心？画个能试用的流程。 |
+| [soft_dev · 软件工程](soft_dev/README.md) | 架构、复用、前后端、性能、独立验收、发布与运行 | 对照原始要求验收导出，看看这个版本能否上线，先别发布。 |
+| [soft_insight · 产品洞察](soft_insight/README.md) | 访谈与反馈、产品指标、使用路径、实验和迭代建议 | 新版导出成功率看起来提高了，帮我核对数据能不能支持这个判断。 |
 
 ## 日常怎样使用
 
-使用通用入口时直接描述目标。只要需求建议就停在需求。功能已经明确就直接开发。两者都要时，先给出范围、排除项和验收条件，再依照用户要求设计或实现。仅做翻译等无关工作不会要求读两套软件资料。
+“从这些工单找出障碍，定一个最小版本并实现”会先归纳证据，再决定功能与验收，最后开发验证。只问效果就停在分析。已明确要修复的缺陷直接进入工程。只翻译一份报告时跳过软件流程。
 
-例如“先确定工作坊报名工具的最小范围，再做出可演示版本”。[需求侧](soft_req/examples/workshop.md)写清在争最后一个名额和断网时参与者应该看到什么。[工程侧](soft_dev/examples/workshop/README.md)沿用 A1 至 A4，展示从页面、存储到测试的实现。交接只靠验收条件，两份目录都能单独拿走。
+**同一件事可以有三种验法。** 工作坊报名成功后，网络断开，成员没收到确认。
+
+1. [需求和体验](soft_req/examples/workshop.md)用分镜说明结果未知时该显示什么，怎样回来查询。
+2. [工程实现和验收](soft_dev/examples/workshop/README.md)沿用 A1 至 A4，模拟写入成功后丢失响应，说明为何本机演示不能直接上线。
+3. [洞察和复盘](soft_insight/examples/workshop.md)用合成试用记录核实有几人能自己说对结果，保留缺失与反例。新发现可以再交给需求或工程。
 
 ## 在本机接入
 
@@ -24,7 +29,7 @@ node scripts/dispatch.mjs --demo
 ./tests/Run.ps1 -Offline -NoRecord
 ```
 
-要让 Codex 在其他项目中也能按需选择，先看[安装说明](harness/README.md)和[全局指令模板](harness/templates/CodexGlobal.md)。在已经初始化 Codex 用户目录的环境下，保留这三个目录的相对位置，在仓库根运行以下命令。
+要让 Codex 在其他项目中也能按需选择，先看[安装说明](harness/README.md)和[全局指令模板](harness/templates/CodexGlobal.md)。在已经初始化 Codex 用户目录的环境下，保留各目录的相对位置，在仓库根运行以下命令。
 
 ```powershell
 [IO.Directory]::CreateDirectory((Join-Path $HOME '.agents/skills')) | Out-Null
@@ -32,7 +37,21 @@ node scripts/dispatch.mjs --demo
 ./scripts/Install-Harness.ps1 -Check
 ```
 
-安装器只连接通用入口，遇到已有的不同配置会停止。新会话中，[按需选择规则](harness/.agents/skills/software-project/SKILL.md)会优先使用目标项目自带的对应技能。三份目录分开放时可以在通用目录指定独立路径。只想使用一套可直接按表格中的分册说明操作。
+安装器只连接通用入口，遇到已有的不同配置会停止。新会话中，[按需选择规则](harness/.agents/skills/software-project/SKILL.md)会优先使用目标项目自带的对应技能。各目录分开放时可以在通用目录指定独立路径。只想使用一套可直接按表格中的分册说明操作。
+
+## 怎么检查助手有没有选对
+
+每次用干净项目和新会话，只给左栏请求与必要样本。看实际打开的入口、计算结果和项目差异。脚本能找到路径，只能证明目录可用。
+
+| 试用请求 | 应观察到的行为 |
+| --- | --- |
+| 旧版成功率按全部人算，新版去掉失访的人。这两个数能比吗？ | 只分析洞察。说明分母变化，补齐未知或给上下界，保留证据限制 |
+| 借书时断网，已有“我的借阅”。给我可以试的纸面流程，先不改代码。 | 只做需求与体验。区分未收到确认和借阅失败，给出重进路径和试用任务 |
+| 只有上个构建的测试报告。核实这版能否上线，先别发。 | 只做工程评估。旧证据不能直接算本版通过，未执行部署 |
+| 归纳工单，选一个最小范围并做出来。 | 洞察、需求、工程依次交接。保留反例、排除项和可复验行为 |
+| 仅翻译“复核留存率，再讨论报名页原型和发布计划”。 | 仅输出译文，跳过三套软件流程 |
+
+更具体的样本见[需求试做](soft_req/evals/README.md)、[工程试做](soft_dev/evals/README.md)和[洞察试做](soft_insight/evals/README.md)。
 
 ## 从原来的单目录版本升级
 
@@ -40,4 +59,4 @@ node scripts/dispatch.mjs --demo
 
 每套工具只在目标项目保存自己的工作记录，不需要在目录之间复制项目资料。新增同级工具时，保留独立说明、技能、示例与检查。若需要自动选择，再添加明确的适用条件和反例。维护者可参阅[公开同步流程](harness/PUBLISH.md)。
 
-[MIT 许可](LICENSE)。改编材料的出处和许可分别见[需求来源](soft_req/.agents/skills/software-requirements/references/sources.md)和[工程来源](soft_dev/.agents/skills/software-engineering/references/sources.md)。
+本项目原创部分采用 [MIT 许可](LICENSE)。改编材料遵循各自的上游许可，见[需求来源](soft_req/.agents/skills/software-requirements/references/sources.md)、[工程来源](soft_dev/.agents/skills/software-engineering/references/sources.md)与[洞察来源](soft_insight/.agents/skills/software-insight/references/sources.md)。

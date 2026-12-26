@@ -1,0 +1,7 @@
+.harness/
+evals/results.md
+evals/runs/
+dist/
+node_modules/
+*.local.json
+*.log

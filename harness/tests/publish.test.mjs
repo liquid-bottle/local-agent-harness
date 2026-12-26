@@ -251,12 +251,18 @@ test('真实搬迁、分开选入、脱敏和回归，普通发布继续更新�
   assert.equal(git(remote,'rev-parse','main^'),initial);
   assert.equal(git(remote,'show','main:soft_req/README.md'),'Requirements');
   assert.equal(git(remote,'show','main:soft_dev/README.md'),'fixture');
+  assert.equal(git(remote,'show','main:soft_insight/README.md'),'fixture');
   assert.equal(git(remote,'show','main:harness/AGENTS.md'),'Public instructions');
   assert.equal(git(remote,'show','main:AGENTS.md'),'Root stub');
   assert.equal(git(remote,'show','main:harness/'+file),'Revised');
   assert.equal(git(remote,'ls-tree','--name-only','main','--',file),'');
   assert.equal(git(remote,'show','main:LICENSE'),git(remote,'show','main:harness/LICENSE'));
   assert.equal(release(both,[]).status,'noop');
+  const insightOnly = {...config,modules:{soft_insight:modules.soft_insight}};
+  put(modules.soft_insight,'examples/observations.json',privateTerm);
+  assert.throws(() => release(insightOnly,[]),/排除词/);
+  put(modules.soft_insight,'examples/observations.json','[]\n');
+  assert.deepEqual(release(insightOnly,[]).files,['soft_insight/examples/observations.json']);
   put(modules.soft_req,'README.md','Independent change\n');
   put(root,file,'Latest\n');
   const inventory = release(config,[]);

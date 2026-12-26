@@ -57,11 +57,12 @@ node scripts/publish.mjs --diff HARNESS.md tests/Test-HarnessCatalog.ps1
 ```powershell
 node scripts/publish.mjs --diff --module soft_req
 node scripts/publish.mjs --diff --module soft_dev
+node scripts/publish.mjs --diff --module soft_insight
 node scripts/publish.mjs --diff --module soft_req --module soft_dev AGENTS.md
 ```
 
 按[通用目录配置](README.md#按任务使用独立的-harness)查找来源，业务项目的技能覆盖不参与发布。仅同步[清单](scripts/lib/collection.mjs)列出的源码、文档、许可、示例和测试。沿用相同的脱敏检查，在临时副本分别跑通用和选中目录的回归。新增文件先审查再列入清单。移出清单不会删除已经公开的文件。
 
-维护仓库根入口时单独使用 `--collection`。先在私人源目录的 `templates/collection/` 准备好清单列出的根说明和兼容入口。已有并列布局时可以从公开根目录按原相对路径取这些文件作为起点。首次把原单目录仓库整理为合集时，该选项同时将已跟踪的通用内容从公开基线搬到 `harness/`，保留根许可、Git 设置和客户端入口。清单外路径会中止首次整理。逐项复核搬迁路径与内容，检查根入口和每个分册能独立使用，再按同一摘要发布。
+维护仓库根入口时使用 `--collection`，可与明确指定的多个 `--module` 组合。先在私人源目录的 `templates/collection/` 准备好清单列出的根说明和兼容入口。已有并列布局时可以从公开根目录按原相对路径取这些文件作为起点。首次把原单目录仓库整理为合集时，该选项同时将已跟踪的通用内容从公开基线搬到 `harness/`，保留根许可、Git 设置和客户端入口。清单外路径会中止首次整理。逐项复核搬迁路径与内容，检查根入口和每个分册能独立使用，再按同一摘要发布。
 
 [发布工具](scripts/publish.mjs)使用本地 Git 和 PowerShell，不依赖额外服务。[回归用例](tests/publish.test.mjs)用临时裸库模拟首发、重复执行、隐私拦截、内容变化和远端冲突。流程借鉴了 [GitHub Agentic Workflows 的预演模式](https://github.github.com/gh-aw/reference/staged-mode/)和 [Gitleaks 对暂存内容的检查](https://github.com/gitleaks/gitleaks/blob/master/.pre-commit-hooks.yaml)。这里使用本地规则，不要求安装这两个工具。

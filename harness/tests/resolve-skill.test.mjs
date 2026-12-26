@@ -8,6 +8,7 @@ import test from 'node:test';
 const entries = {
   soft_req:'.agents/skills/software-requirements/SKILL.md',
   soft_dev:'.agents/skills/software-engineering/SKILL.md',
+  soft_insight:'.agents/skills/software-insight/SKILL.md',
 };
 
 function put(root,name,text) {
@@ -40,19 +41,19 @@ function fixture(t) {
   function unavailable(...ids) {
     const {status,stderr,stdout} = run(...ids);
     assert.equal(status,1);
-    assert.match(stderr,/soft_req|soft_dev|harnesses.local.json/);
+    assert.match(stderr,/soft_req|soft_dev|soft_insight|harnesses.local.json/);
     assert.equal(stdout,'');
   }
   return {dir,h,project,independent,config,expect,unavailable};
 }
 
 for (const [id,entry] of Object.entries(entries)) {
-  test(id + ' 独立存在时只读同级入口，不需要另一个目录', t => {
+  test(id + ' 独立存在时只读同级入口，不需要其他目录', t => {
     const {dir,project,expect,unavailable} = fixture(t);
     const file = put(join(dir,id),entry,'入口 ' + id);
     put(dirname(file),'references/extra.md','不应一次加载全部主题');
     expect(id,file,'入口 ' + id);
-    unavailable(id === 'soft_dev' ? 'soft_req' : 'soft_dev');
+    for (const other of Object.keys(entries)) if (other !== id) unavailable(other);
     assert.deepEqual(readdirSync(project),[]);
   });
 }
@@ -71,6 +72,22 @@ test('独立来源按项设置，更新立即生效，项目指定的技能优�
   config({soft_dev:'invalid'});
   expect('soft_dev',local,'项目版');
   expect('soft_req',req,'需求');
+});
+
+test('洞察入口优先按项目覆盖，独立配置不依赖开发或需求，损坏时不切换来源', t => {
+  const {dir,project,independent,config,expect,unavailable} = fixture(t);
+  const id = 'soft_insight';
+  put(join(dir,id),entries[id],'并列版');
+  const file = put(independent,entries[id],'独立版');
+  config({soft_insight:independent,soft_req:'不可用',soft_dev:null});
+  expect(id,file,'独立版');
+  config({soft_insight:'invalid'});
+  unavailable(id);
+  const override = put(project,entries[id],'项目版');
+  expect(id,override,'项目版');
+  put(project,entries[id],'');
+  unavailable(id);
+  unavailable(id,'soft_req');
 });
 
 test('不读父项目，不接受业务项目的路径映射，拒绝未登记名称和批量加载', t => {

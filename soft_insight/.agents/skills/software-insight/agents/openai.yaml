@@ -1,0 +1,4 @@
+interface:
+  display_name: "软件产品洞察"
+  short_description: "分析反馈与使用数据，检验产品假设，辨别机会、反例与证据缺口"
+  default_prompt: "使用 $software-insight 分析当前产品的反馈与使用记录，说明可验证的发现、局限和下一步验证办法。"

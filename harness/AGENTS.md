@@ -30,7 +30,7 @@
 | 需求有歧义、改口、要提示词，或需比较多份材料、限定改动、从笔记成稿 | [整理工作提示，按需取一份模板](.agents/skills/task-brief/SKILL.md) |
 | 长日志、频繁回读、即将压缩、暂停或接着上次做 | [管理上下文与交接](.agents/skills/context-handoff/SKILL.md) |
 | 发现可复用的决定、纠正旧结论、合并或清理记录 | [主动维护项目记忆](.agents/skills/project-memory/SKILL.md) |
-| 软件定位、功能取舍与业务验收，或架构、开发、排错、测试和代码评审 | 自动[按交付目标选择软件技能](.agents/skills/software-project/SKILL.md)。只问做什么就读需求，已定功能直接读开发，两者都要时依次交接 |
+| 软件反馈、留存与效果，产品定位、功能取舍与交互，或架构、开发、验收与上线 | 自动[按交付目标选择软件技能](.agents/skills/software-project/SKILL.md)。分析产品证据用洞察，决定范围与体验用需求，实现、QA 和发布用工程。需要多项时按阶段交接 |
 | 制定执行方案、选型、重构、迁移、批量改动或并行分工 | [选择方案和拆分步骤](.agents/skills/plan-change/SKILL.md) |
 | 跨 AI 交接、独立复核、比较不同模型的方案 | [分工与独立复核](.agents/skills/cross-ai/SKILL.md) |
 | 排错、回归或性能退化 | [定位故障和性能问题](.agents/skills/trace-bug/SKILL.md) |

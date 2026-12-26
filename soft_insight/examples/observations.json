@@ -1,0 +1,26 @@
+[
+  {
+    "unit": "01",
+    "outcome": "success"
+  },
+  {
+    "unit": "1",
+    "outcome": "failure"
+  },
+  {
+    "unit": "02",
+    "outcome": "success"
+  },
+  {
+    "unit": "03",
+    "outcome": "unknown"
+  },
+  {
+    "unit": "04",
+    "outcome": "success"
+  },
+  {
+    "unit": "02",
+    "outcome": "success"
+  }
+]
