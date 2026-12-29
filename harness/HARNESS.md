@@ -94,20 +94,22 @@ node "$H/scripts/learn.mjs" report
 
 这种取舍参考了 [Frontend Slides 对现场讲解与独立阅读的区分](https://github.com/zarazhangrui/frontend-slides/blob/main/SKILL.md)、[归藏对图片上文字位置和讲者备注的处理](https://github.com/op7418/guizang-ppt-skill/blob/main/SKILL.md)和 [Academic PPTX 对论点与证据的安排](https://github.com/Gabberflast/academic-pptx-skill/blob/main/SKILL.md)。前两份主要做网页幻灯片。需要编辑的演示保留原生文字、图表和独立图片，放映时核对中文字形与裁切。
 
-**中文内页怎样试排。** [W3C《中文排版需求》](https://www.w3.org/TR/clreq/)介绍了常用的五号字和行长范围。[The Type 的示例](https://www.thetype.com/2017/07/12513/)说明栏宽不合适时两端对齐会怎样影响字距。以五号字为例，正文一栏排 32 个全角字约需 119 毫米，排 36 个约需 133 毫米。实际断行还受中西文混排和标点影响。拿原稿最密的一页验证，不能只看算式。
+**文档怎样排、怎样改。** [中文文档的版式与交付](prompts/print-layout.md)给出了 A4 报告、A5 手册和屏幕阅读的取舍，以及 Word 段落样式的试排值。同样是五号字，换成小开本可以先减少每行字数。短节接排，比较最密的一页和两节交界处。指定模板、装订和大字阅读需要优先。
 
-纸张不变，先让相邻的短节接排，调整题头和页边，保留小标题和下段的联系。再试字号与行距。比较两版时一边看连续几段是否好读，一边核对表头、题注和注释有没有被挤到下一页。用户指定字号或有低视力阅读需要时，保留大字，必要时多排几页。
+例如一份需要每周续写的简报，在副本里把一个品名改成两行，再插入记录，让表格跨页。若第二行只露出一半，查固定行高。若下一页没列名，查表头设置和表内的手动分页符。改好源稿，再导出干净的一版，重开核对实际字形、内容和分页。
 
 可在目标项目根做只读预检。下例中的文件名换成本项目已有成品。先在 Harness 根设置 `$H = $PWD.ProviderPath`，再切换到目标项目。
 
 ```powershell
 & "$H/scripts/Test-HarnessDesign.ps1" -Foreground '#777777' -Background '#FFFFFF'
+& "$H/scripts/Test-HarnessDesign.ps1" -Path 'output/report.docx'
 & "$H/scripts/Test-HarnessDesign.ps1" -Path 'output/report.pdf' -TextSample '总计','0042','12 kg'
 & "$H/scripts/Test-HarnessDesign.ps1" -Path 'output/brief.pptx' -MinSlidePt 18
 ```
 
 - 第一个组合约为 4.48∶1，不能四舍五入成 4.5 让普通网页文字通过。工具只接受两个不透明的六位十六进制色值。照片和半透明层要检查实际合成后的最差位置。
-- PDF 依赖 Poppler 的 `pdftotext`。逐页列出空文本层、疑似替换字符和文字超界。可选 `-TextSample` 最多 12 个短语，每个最多 256 个字符。`TextChecks` 只按序号返回匹配页码，在同一文字块内忽略空白、区分大小写。找不到时核对文字块、扫描图和实际复制结果。它不做 OCR，也不能验证空格是否保留。
+- DOCX 只读主文档中直接声明的设置。`Sections` 按节列出纸张、页边和装订线毫米数，未声明的尺寸留空。`Tables` 给出表号、直接行数、从首行连续设置的表头行数、固定高度行号和单元格段落里的手动分页数。行号从 1 开始。样式继承、修订和内容控件可能影响结果。短表没有重复表头不一定有问题。页数留空，实际换行和页数以渲染为准。
+- PDF 依赖 Poppler 的 `pdftotext`。逐页列出宽高（毫米）、空文本层、疑似替换字符和文字超界。可选 `-TextSample` 最多 12 个短语，每个最多 256 个字符。`TextChecks` 只按序号返回匹配页码，在同一文字块内忽略空白、区分大小写。找不到时核对文字块、扫描图和实际复制结果。它不做 OCR，也不能验证空格是否保留。
 - 检查 PDF 时若装有 [pdffonts](https://manpages.debian.org/unstable/poppler-utils/pdffonts.1.en.html)，`FontReport.Entries` 列出字体名称、是否嵌入、是否为子集和显式 Unicode 映射。子集嵌入适合定稿。没有显式映射仍可能复制正确。`Status` 为 `checked` 时才汇总数量，`partial`、`failed` 或 `unavailable` 时打开阅读器的字体属性复核。
 - PPTX 按文件里的放映顺序读 XML，提示显式小字号、未直接指定字号的文字和越界的顶层未旋转文字框。默认 18 pt 是复查起点。`LatinFonts` 和 `EastAsianFonts` 只列文本片段直接指定的字体。`check-east-asian-font` 提示有东亚文字依赖主题、继承或回退。切到目标设备放映，核对实际换行与遮挡。若要交接编辑，按[字体授权和嵌入选项](https://support.microsoft.com/en-gb/office/fonts/benefits-of-embedding-custom-fonts)确认对方改字后也能用。
 - `NeedsVisualReview` 始终为真。命令成功只说明读取结束，仍须看每页的 `Flags`、实际成品与可访问性。环境缺少依赖时说明具体缺口。

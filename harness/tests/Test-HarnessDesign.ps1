@@ -22,6 +22,39 @@ function Add-CheckPart([string] $Name,[string] $Body) {
 }
 try {
     $pdfPath = $null
+    $docxPath = Join-Path $work '排版样本.docx'
+    $archive = [IO.Compression.ZipFile]::Open($docxPath,'Create')
+    try {
+        Add-CheckPart 'word/document.xml' @'
+<d:document xmlns:d="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><d:body>
+  <d:p><d:pPr><d:sectPr><d:pgSz d:w="11906" d:h="16838"/></d:sectPr></d:pPr><d:r><d:t>样本正文不能输出</d:t></d:r></d:p>
+  <d:tbl>
+    <d:tr><d:trPr><d:tblHeader/></d:trPr><d:tc><d:p/></d:tc></d:tr>
+    <d:tr><d:trPr><d:tblHeader d:val="true"/><d:trHeight d:hRule="atLeast" d:val="500"/></d:trPr><d:tc><d:p/></d:tc></d:tr>
+    <d:tr><d:trPr><d:tblHeader d:val="0"/><d:trHeight d:hRule="exact" d:val="280"/></d:trPr><d:tc><d:p><d:r><d:br d:type="page"/></d:r></d:p></d:tc></d:tr>
+    <d:tr><d:trPr><d:tblHeader/></d:trPr><d:tc><d:p/></d:tc></d:tr>
+  </d:tbl>
+  <d:tbl><d:tr><d:trPr><d:tblHeader d:val="off"/></d:trPr><d:tc><d:p><d:r><d:br/><d:lastRenderedPageBreak/></d:r></d:p></d:tc></d:tr></d:tbl>
+  <d:sectPr><d:pgSz d:w="16838" d:h="11906"/><d:pgMar d:left="1440" d:right="1440" d:top="720" d:bottom="720" d:gutter="180"/></d:sectPr>
+</d:body></d:document>
+'@
+    } finally { $archive.Dispose() }
+    $before = (Get-FileHash -LiteralPath $docxPath).Hash
+    $word = & $tool -ProjectRoot $work -Path '排版样本.docx'
+    if ($null -ne $word.PageCount -or !$word.NeedsVisualReview -or $word.Sections.Count -ne 2 -or
+        $word.Sections[0].WidthMm -ne 210 -or $null -ne $word.Sections[0].LeftMm -or
+        $word.Sections[1].WidthMm -ne 297 -or $word.Sections[1].HeightMm -ne 210 -or
+        $word.Sections[1].LeftMm -ne 25.4 -or $word.Sections[1].BottomMm -ne 12.7 -or
+        $word.Sections[1].GutterMm -ne 3.2) { throw 'Word 纸张、页边或未知页数判断有误。' }
+    if ($word.Tables.Count -ne 2 -or $word.Tables[0].RowCount -ne 4 -or
+        $word.Tables[0].HeaderRows -ne 2 -or ($word.Tables[0].FixedHeightRows -join ',') -ne '3' -or
+        $word.Tables[0].PageBreaks -ne 1 -or $word.Tables[1].HeaderRows -ne 0 -or
+        $word.Tables[1].FixedHeightRows.Count -ne 0 -or $word.Tables[1].PageBreaks -ne 0 -or
+        ($word | ConvertTo-Json -Depth 6).Contains('样本正文') -or (Get-FileHash -LiteralPath $docxPath).Hash -ne $before) {
+        throw 'Word 连续表头、固定行高、手动分页或只读边界有误。'
+    }
+    try { $null = & $tool -ProjectRoot $work -Path '排版样本.docx' -TextSample 'abc'; throw 'Word 未拒绝文字抽查。' }
+    catch { if ($_.Exception.Message -notmatch '只适用于 PDF') { throw } }
     $path = Join-Path $work '示例 文件.pptx'
     $archive = [IO.Compression.ZipFile]::Open($path,'Create')
     try {
@@ -67,6 +100,7 @@ try {
         [IO.File]::WriteAllText($pdfPath,$pdf,[Text.Encoding]::ASCII)
         $proof = & $tool -ProjectRoot $work -Path 'proof.pdf'
         if ($proof.PageCount -ne 2 -or !$proof.NeedsVisualReview -or $proof.Pages[0].TextFragments -lt 1 -or
+            $proof.Pages[0].WidthMm -ne 63.5 -or $proof.Pages[0].HeightMm -ne 42.3 -or
             $proof.Pages[0].Flags.Count -or 'check-text-layer' -notin $proof.Pages[1].Flags -or
             ($proof | ConvertTo-Json -Depth 6).Contains('PrintProof') -or [IO.File]::ReadAllText($pdfPath) -cne $pdf) {
             throw 'PDF 文本层、空页或只读边界判断有误。'
@@ -102,8 +136,9 @@ try {
 } finally {
     if ((Resolve-Path -LiteralPath $work).ProviderPath -cne $work -or
         (Split-Path -Leaf $work) -cnotmatch '^harness-design-[a-f0-9]{32}$') { throw '样本目录范围不明。' }
-    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+    if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path }
+    if ($docxPath -and (Test-Path -LiteralPath $docxPath)) { Remove-Item -LiteralPath $docxPath }
     if ($pdfPath -and (Test-Path -LiteralPath $pdfPath)) { Remove-Item -LiteralPath $pdfPath }
     [IO.Directory]::Delete($work)
 }
-'设计检查通过，已核对颜色门槛、放映顺序、字体声明、文本框、继承字号及只读边界。'
+'设计检查通过，已核对颜色、Word 版面和表格、放映顺序、字体声明、文本框及只读边界。'

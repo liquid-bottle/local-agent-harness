@@ -47,16 +47,67 @@ function Read-DesignXml($Stream) {
     } finally { $reader.Dispose() }
 }
 
-function Read-SlidePart([string] $Name) {
+function Read-OfficePart([string] $Name) {
     $entry = $archive.GetEntry($Name)
-    if (!$entry -or $entry.Length -gt 32MB) { throw '演示文件结构不完整或 XML 过大。' }
+    if (!$entry -or $entry.Length -gt 32MB) { throw '文件结构不完整或 XML 过大。' }
     $stream = $entry.Open()
     try { Read-DesignXml $stream } finally { $stream.Dispose() }
 }
 
+function Get-WordChecks {
+    $doc = Read-OfficePart 'word/document.xml'
+    $uri = $doc.DocumentElement.NamespaceURI
+    if ($uri -cnotin 'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+                     'http://purl.oclc.org/ooxml/wordprocessingml/main') { throw '无法识别 Word 文档格式。' }
+    $ns = [Xml.XmlNamespaceManager]::new($doc.NameTable)
+    $ns.AddNamespace('w',$uri)
+    $body = $doc.SelectSingleNode('/w:document/w:body',$ns)
+    if (!$body) { throw '找不到 Word 正文。' }
+
+    # 只报 XML 中明示的尺寸。缺省、继承和非缇值留给实际排版引擎。
+    function Get-WordMillimetres($Node,[string]$Name) {
+        if (!$Node) { return $null }
+        $value = $Node.GetAttribute($Name,$uri)
+        if ($value -cmatch '^-?[0-9]+$') { [Math]::Round([double]$value * 25.4 / 1440,1) }
+    }
+    $sections = @(foreach ($s in $body.SelectNodes('./w:sectPr | .//w:p/w:pPr/w:sectPr',$ns)) {
+        $size = $s.SelectSingleNode('w:pgSz',$ns)
+        $margin = $s.SelectSingleNode('w:pgMar',$ns)
+        [pscustomobject]@{
+            WidthMm = Get-WordMillimetres $size 'w'
+            HeightMm = Get-WordMillimetres $size 'h'
+            TopMm = Get-WordMillimetres $margin 'top'
+            BottomMm = Get-WordMillimetres $margin 'bottom'
+            LeftMm = Get-WordMillimetres $margin 'left'
+            RightMm = Get-WordMillimetres $margin 'right'
+            GutterMm = Get-WordMillimetres $margin 'gutter'
+        }
+    })
+    $index = 0
+    $tables = @(foreach ($table in $body.SelectNodes('.//w:tbl',$ns)) {
+        $index++
+        $rows = $table.SelectNodes('w:tr',$ns)
+        $headers = 0
+        $fixed = @(for ($i=0; $i -lt $rows.Count; $i++) {
+            $props = $rows[$i].SelectSingleNode('w:trPr',$ns)
+            if (!$props) { continue }
+            $header = $props.SelectSingleNode('w:tblHeader',$ns)
+            if ($headers -eq $i -and $header -and
+                $header.GetAttribute('val',$uri) -in '','true','1','on') { $headers++ }
+            if ($props.SelectSingleNode('w:trHeight[@w:hRule="exact"]',$ns)) { $i+1 }
+        })
+        [pscustomobject]@{
+            Table=$index; RowCount=$rows.Count; HeaderRows=$headers; FixedHeightRows=$fixed
+            PageBreaks=$table.SelectNodes('w:tr/w:tc/w:p//w:br[@w:type="page"]',$ns).Count
+        }
+    })
+    # 不能从缓存分页位置或文档属性推断重排后的页数。
+    [pscustomobject]@{PageCount=$null; NeedsVisualReview=$true; Sections=$sections; Tables=$tables}
+}
+
 function Get-SlideChecks {
-    $deck = Read-SlidePart 'ppt/presentation.xml'
-    $rels = Read-SlidePart 'ppt/_rels/presentation.xml.rels'
+    $deck = Read-OfficePart 'ppt/presentation.xml'
+    $rels = Read-OfficePart 'ppt/_rels/presentation.xml.rels'
     $size = $deck.SelectSingleNode('/*/*[local-name()="sldSz"]')
     if ([long]$size.cx -le 0 -or [long]$size.cy -le 0) { throw '缺少幻灯片尺寸。' }
     $targets = @{}
@@ -70,7 +121,7 @@ function Get-SlideChecks {
     foreach ($id in $deck.SelectNodes('/*/*[local-name()="sldIdLst"]/*[local-name()="sldId"]')) {
         $ref = $id.SelectSingleNode('@*[local-name()="id" and namespace-uri()!=""]').Value
         if (!$ref -or !$targets[$ref]) { throw '无法按放映顺序找到页，需手动核对。' }
-        $slide = Read-SlidePart $targets[$ref]
+        $slide = Read-OfficePart $targets[$ref]
         $index++
         $flags = @()
         $known = 0
@@ -181,14 +232,21 @@ function Get-PdfChecks {
         if (!$words.Count) { $flags += 'check-text-layer' }
         if ($page.InnerText.Contains([char]0xfffd)) { $flags += 'replacement-character' }
         if ($outside) { $flags += 'text-outside' }
-        [pscustomobject]@{Page=$index; Flags=$flags; TextFragments=$words.Count; OutsideFragments=$outside}
+        [pscustomobject]@{
+            Page=$index; Flags=$flags; TextFragments=$words.Count; OutsideFragments=$outside
+            WidthMm=[Math]::Round([double]$page.width * 25.4 / 72,1)
+            HeightMm=[Math]::Round([double]$page.height * 25.4 / 72,1)
+        }
     }
 }
 
-if ($file.Extension -eq '.pptx') {
+if ($file.Extension -in '.pptx','.docx') {
     if ($TextSample) { throw '文字抽查只适用于 PDF，请传入导出的 PDF。' }
     $archive = [IO.Compression.ZipFile]::OpenRead($file.FullName)
-    try { $pages = @(Get-SlideChecks) } finally { $archive.Dispose() }
+    try {
+        if ($file.Extension -eq '.docx') { return Get-WordChecks }
+        $pages = @(Get-SlideChecks)
+    } finally { $archive.Dispose() }
 } elseif ($file.Extension -eq '.pdf') {
     $samples = @(foreach ($sample in $TextSample) {
         if ([string]::IsNullOrWhiteSpace($sample) -or $sample.Length -gt 256) { throw '请用不超过 256 个字符的非空短句抽查。' }
@@ -198,7 +256,7 @@ if ($file.Extension -eq '.pptx') {
         [pscustomobject]@{Number=$i+1; Pages=@()}
     })
     $pages = @(Get-PdfChecks)
-} else { throw '仅支持 PDF 或 PPTX。其他版式可先导出 PDF。' }
+} else { throw '仅支持 DOCX、PDF 或 PPTX。其他版式可先导出 PDF。' }
 if (!$pages.Count) { throw '没有找到可核对的页面。' }
 $report = [ordered]@{PageCount=$pages.Count; NeedsVisualReview=$true; Pages=$pages}
 if ($file.Extension -eq '.pdf') {
