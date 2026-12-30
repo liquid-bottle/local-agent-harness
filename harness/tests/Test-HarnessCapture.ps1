@@ -57,6 +57,16 @@ try {
     if (($signals -join ',') -cne ($expected -join ',')) { throw '未按实际运行的套件逐一记录恢复。' }
 
     $signals.Clear()
+    foreach ($file in 'scripts/lib/local-files.mjs','tests/workspace.mjs') {
+        $suites = (& $entry -List -Changed $file).Suites
+        if (($suites -join ',') -cne 'config,dispatch,model-http,learning,rule-version,resolve-skill,publish') {
+            throw "未覆盖 $file 的全部 Node 测试。"
+        }
+    }
+    foreach ($lib in 'collection','skills') {
+        $suites = (& $entry -List -Changed "scripts/lib/$lib.mjs").Suites
+        if (($suites -join ',') -cne 'config,resolve-skill,publish') { throw "未覆盖 $lib 的路由和发布检查。" }
+    }
     $plan = & $entry -List -Changed 'scripts\lib\outbound.mjs','scripts/lib/evidence.ps1','./tests/dispatch.test.mjs'
     if ($plan.Full -or ($plan.Suites -join ',') -cne 'config,context,note,projects,dispatch,model-http' -or $signals.Count) {
         throw '选择检查时有遗漏、重复或意外写入。'

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { localText, release } from './lib/publish.mjs';
-import { moduleRoot } from './resolve-skill.mjs';
+import { moduleRoot } from './lib/skills.mjs';
 
 function main() {
   const root = process.cwd();

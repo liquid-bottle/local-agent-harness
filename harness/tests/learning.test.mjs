@@ -2,29 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import * as fs from 'node:fs';
-import {join,dirname,resolve,basename} from 'node:path';
-import {tmpdir} from 'node:os';
+import { join, dirname, basename } from 'node:path';
+import { copyFiles, workspace } from './workspace.mjs';
 
 const entry = {task:'weekly-1',topic:'wrong-grain',area:'prompt',kind:'rework',
   issue:'只按订单汇总，漏掉同单的商品差异',evidence:'样本中两边行数相同，一条重复一条消失',repair:'改为逐个明细键计数'};
 const memo = {reason:'核对同条件下两份答复及正常场景',evidence:'按原始判据检查独立试跑结果'};
 
 function fixture(t) {
-  const parent = fs.realpathSync(tmpdir());
-  const dir = fs.mkdtempSync(join(parent,'harness-learning-'));
-  t.after(()=>{
-    const target = fs.realpathSync(dir);
-    assert.equal(target,dir);
-    assert.equal(dirname(target),parent);
-    assert.match(basename(target),/^harness-learning-/);
-    // Windows 上子进程退出后，目录句柄可能尚未释放。短暂重试，仍失败就报错。
-    fs.rmSync(target,{recursive:true,maxRetries:8,retryDelay:100});
-  });
-  for (const path of ['scripts/learn.mjs','scripts/rule-version.mjs','scripts/Test-HarnessTrial.ps1',
-    'scripts/Measure-HarnessSkills.ps1','evals/cases.json']) {
-    fs.mkdirSync(dirname(join(dir,path)),{recursive:true});
-    fs.copyFileSync(resolve(import.meta.dirname,'..',path),join(dir,path));
-  }
+  const dir = workspace(t, 'learning');
+  copyFiles(dir, 'scripts/learn.mjs', 'scripts/rule-version.mjs', 'scripts/lib/local-files.mjs',
+    'scripts/Test-HarnessTrial.ps1', 'scripts/Measure-HarnessSkills.ps1', 'evals/cases.json');
   const execute = (args,input,cwd=dir) => spawnSync(process.execPath,args,{
     input:JSON.stringify(input) || '', cwd,encoding:'utf8',windowsHide:true});
   function call(command,input,pattern,cwd) {

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import { join, dirname, basename, posix, win32 } from 'node:path';
-import { tmpdir } from 'node:os';
+import { join, dirname, posix, win32 } from 'node:path';
+import { copyFiles, workspace } from './workspace.mjs';
 import { planDispatch, runDispatch } from '../scripts/lib/dispatch.mjs';
 
 const keys = { OPENAI_API_KEY:'fake-a', GEMINI_API_KEY:'fake-b' };
@@ -151,19 +151,10 @@ test('离线演示不依赖宿主机凭据，编号和产物可复核', () => {
 });
 
 test('调度预览只使用当前项目的默认模型配置，项目为空时不能回退到工具目录',t=>{
-  const parent = fs.realpathSync(tmpdir());
-  const dir = fs.mkdtempSync(join(parent,'harness-dispatch-'));
-  t.after(()=>{
-    const target = fs.realpathSync(dir);
-    assert.equal(target,dir);
-    assert.equal(dirname(target),parent);
-    assert.match(basename(target),/^harness-dispatch-/);
-    fs.rmSync(target,{recursive:true,maxRetries:8,retryDelay:100});
-  });
+  const dir = workspace(t, 'dispatch');
+  copyFiles(dir, 'scripts/dispatch.mjs', 'scripts/lib/dispatch.mjs', 'scripts/lib/model-http.mjs',
+    'scripts/lib/outbound.mjs', 'scripts/lib/local-files.mjs');
   const script = join(dir,'scripts','dispatch.mjs');
-  fs.mkdirSync(join(dir,'scripts','lib'),{recursive:true});
-  for (const name of ['dispatch.mjs','lib/dispatch.mjs','lib/model-http.mjs','lib/outbound.mjs'])
-    fs.copyFileSync(new URL('../scripts/'+name,import.meta.url),join(dir,'scripts',name));
   const {task,config} = sample();
   const preview = (cwd,...args) => spawnSync(process.execPath,[script,'--task','-',...args],{
     cwd,encoding:'utf8',windowsHide:true,input:JSON.stringify(task)
@@ -195,8 +186,15 @@ test('调度预览只使用当前项目的默认模型配置，项目为空时�
   assert.equal(preview(b).status,2);
   assert.equal(preview(b,'--config',path).status,2);
   assert.equal(preview(a).status,0);
-  fs.writeFileSync(policy,'{"terms":');
-  assert.equal(preview(b).status,1);
+  const empty = '{"terms":[]}';
+  fs.writeFileSync(policy,'\uFEFF' + empty);
+  assert.equal(preview(b).status,0);
+  fs.writeFileSync(policy,empty.padEnd(65536));
+  assert.equal(preview(b).status,0);
+  for (const invalid of ['{"terms":',empty.padEnd(65537),Buffer.from([0xff])]) {
+    fs.writeFileSync(policy,invalid);
+    assert.equal(preview(b).status,1);
+  }
   fs.unlinkSync(policy);
   fs.linkSync(path,policy);
   assert.equal(preview(b).status,1);

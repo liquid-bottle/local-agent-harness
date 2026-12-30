@@ -43,7 +43,10 @@ function Select-HarnessSuites([string[]] $Files) {
         'scripts/Test-HarnessTrial.ps1'='skills','learning'
         'scripts/rule-version.mjs'='learning','rule-version'
         'scripts/resolve-skill.mjs'='resolve-skill','publish'
-        'scripts/lib/collection.mjs'='publish'
+        'scripts/lib/collection.mjs'='resolve-skill','publish'
+        'scripts/lib/skills.mjs'='resolve-skill','publish'
+        'scripts/lib/local-files.mjs'=$nodeSuites
+        'tests/workspace.mjs'=$nodeSuites
         'scripts/lib/publish.mjs'='publish'
         'scripts/publish.mjs'='publish'
         'scripts/Find-HarnessKnowledge.ps1'='knowledge'

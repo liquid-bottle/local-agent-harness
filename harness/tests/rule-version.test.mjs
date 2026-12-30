@@ -1,29 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
-  realpathSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync,
+  rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { copyFiles, workspace } from './workspace.mjs';
 
 function fixture(t) {
-  const parent = realpathSync(tmpdir());
-  const root = mkdtempSync(join(parent,'harness-version-'));
-  t.after(() => {
-    assert.equal(realpathSync(root),root);
-    assert.equal(dirname(root),parent);
-    assert.ok(basename(root).startsWith('harness-version-'));
-    rmSync(root,{recursive:true});
-  });
+  const root = workspace(t, 'version');
+  copyFiles(root, 'scripts/rule-version.mjs', 'scripts/lib/local-files.mjs');
   const path = name => join(root,name);
   const write = (name,text) => {
     mkdirSync(dirname(path(name)),{recursive:true});
     writeFileSync(path(name),text);
   };
   const read = name => readFileSync(path(name),'utf8');
-  mkdirSync(path('scripts'));
   const script = path('scripts/rule-version.mjs');
-  copyFileSync(new URL('../scripts/rule-version.mjs',import.meta.url),script);
   const flags = [];
   function link(target,name,folder = false) {
     try {

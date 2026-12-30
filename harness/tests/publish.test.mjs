@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { workspace } from './workspace.mjs';
 import { basename, dirname, join } from 'node:path';
-import { release } from '../scripts/lib/publish.mjs';
+import { localText, release } from '../scripts/lib/publish.mjs';
 import { collectionFiles, moduleFiles, organize } from '../scripts/lib/collection.mjs';
 
 const file = 'HARNESS.md';
@@ -21,14 +21,7 @@ function git(cwd, ...args) {
 }
 
 function fixture(t) {
-  const base = fs.realpathSync(tmpdir());
-  const dir = fs.mkdtempSync(join(base, 'harness-publish-'));
-  t.after(() => {
-    assert.equal(fs.realpathSync(dir), dir);
-    assert.equal(dirname(dir), base);
-    assert.ok(basename(dir).startsWith('harness-publish-'));
-    fs.rmSync(dir, {recursive:true, maxRetries:8});
-  });
+  const dir = workspace(t, 'publish');
   const [root, checkout, remote] = ['source', 'public', 'upstream.git'].map(name => join(dir,name));
   const config = {root, checkout, remote, terms:[privateTerm]};
   fs.mkdirSync(root);
@@ -55,6 +48,23 @@ function fixture(t) {
   const publish = digest => release(config, selected, {publish:digest});
   return {config, root, checkout, remote, head, publish, initial:head()};
 }
+
+test('公开文件只允许目录内的规范相对路径，逐层拒绝联接', t => {
+  const dir = workspace(t, 'paths');
+  const root = join(dir,'root');
+  const other = join(dir,'other');
+  fs.mkdirSync(root);
+  fs.mkdirSync(other);
+  fs.writeFileSync(join(dir,file),'outside');
+  fs.writeFileSync(join(other,file),'unrelated');
+  fs.writeFileSync(join(root,file),'\uFEFFinside\r\n');
+  assert.equal(localText(root,file),'\uFEFFinside\r\n');
+  for (const name of ['../','sub/../../','..\\','./','/','sub//']) {
+    assert.throws(() => localText(root,name + file),/相对文件名/);
+  }
+  fs.symlinkSync(other,join(root,'alias'),'junction');
+  assert.throws(() => localText(root,'alias/' + file),/链接/);
+});
 
 test('预演无改动，只发布核对过的文件，提交使用公开署名，重复执行不追加提交', t => {
   const {config, checkout, remote, head, initial, publish} = fixture(t);

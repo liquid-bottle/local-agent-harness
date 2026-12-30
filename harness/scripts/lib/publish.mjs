@@ -1,10 +1,10 @@
-import { isUtf8 } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { collectionFiles, moduleFiles, organize } from './collection.mjs';
+import { checkFile, checkRoot, readText, stat } from './local-files.mjs';
 
 const author = 'Local Agent Harness contributors';
 const email = 'contributors' + '@local-agent-harness.invalid';
@@ -19,30 +19,13 @@ const allowedName = name => !/[\r\n]/.test(name) && allowed.some(pattern => patt
 const ensure = (condition, message) => { if (!condition) throw new Error(message); };
 const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 
-function ordinary(path, directory = false) {
-  const stat = lstatSync(path, {throwIfNoEntry:false});
-  ensure(directory ? stat?.isDirectory() : stat?.isFile() && stat.nlink === 1 && stat.size <= 256 * 1024,
-    '缺少文件、记录过大或路径含链接。');
-}
-function checkRoot(path) {
-  ensure(isAbsolute(path) && relative(path, realpathSync(path)) === '', '请使用未经过链接的项目绝对路径。');
-  for (let here = path; ; here = dirname(here)) {
-    ordinary(here, true);
-    if (dirname(here) === here) break;
-  }
-}
 export function localText(root, name) {
-  checkRoot(root);
-  let here = root;
-  for (const part of name.split('/').slice(0,-1)) {
-    here = join(here, part);
-    ordinary(here, true);
+  if (name.split('/').some(part => !part || part === '.' || part === '..' || /[\\:\0\r\n]/.test(part))) {
+    throw new Error('请使用目录内的相对文件名。');
   }
   const path = join(root, name);
-  ordinary(path);
-  const bytes = readFileSync(path);
-  ensure(isUtf8(bytes) && !bytes.includes(0), '仅接受 UTF-8 文本。');
-  return bytes.toString('utf8');
+  checkRoot(dirname(path));
+  return readText(path);
 }
 
 // 只报告类别和行号，不在错误或日志中重复命中内容。
@@ -89,7 +72,7 @@ const git = (dir, ...args) => run(dir, 'git', args, 'Git 操作失败，核对�
 function baseline({root, checkout, remote, modules = {}}) {
   checkRoot(root);
   checkRoot(checkout);
-  ordinary(join(checkout,'.git'),true);
+  checkRoot(join(checkout,'.git'));
   const separate = (a,b) => relative(a,b).startsWith('..' + sep) || isAbsolute(relative(a,b));
   ensure(separate(root,checkout) && separate(checkout,root), '公开副本必须独立。');
   for (const [id,path] of Object.entries(modules)) {
@@ -208,7 +191,7 @@ export function release(options, names, {publish, diff} = {}) {
       const path = join(stage,name);
       mkdirSync(dirname(path),{recursive:true});
       checkRoot(dirname(path));
-      if (lstatSync(path,{throwIfNoEntry:false})) ordinary(path);
+      if (stat(path)) checkFile(path);
       if (text === null) rmSync(path);
       else writeFileSync(path,text);
     }

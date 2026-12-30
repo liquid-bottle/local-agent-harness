@@ -57,6 +57,6 @@ node scripts/dispatch.mjs --demo
 
 通用文件已迁到 `harness/`，原来位于根目录的安装、检查、演示和测试命令仍可使用。手动引用的通用脚本和技能路径请在原相对路径前加 `harness/`。若用户级指令或技能联接原本指向此 Git 副本的根目录，先按[维护说明](harness/HARNESS.md)核对旧指令和联接，再把通用根改为其中的 `harness/`，保留自定义内容。没有更改位置的独立安装无需迁移。
 
-每套工具只在目标项目保存自己的工作记录，不需要在目录之间复制项目资料。新增同级工具时，保留独立说明、技能、示例与检查。若需要自动选择，再添加明确的适用条件和反例。维护者可参阅[公开同步流程](harness/PUBLISH.md)。
+每套工具只在目标项目保存工作记录。新增同级分册时，准备独立说明、技能、示例和测试，在[清单](harness/scripts/lib/collection.mjs)登记目录名、技能名和已审查的文件。入口查找、合集测试与[公开同步](harness/PUBLISH.md)共用这份清单。需要自动选择时，再为通用入口补上适用条件和反例。
 
 本项目原创部分采用 [MIT 许可](LICENSE)。改编材料遵循各自的上游许可，见[需求来源](soft_req/.agents/skills/software-requirements/references/sources.md)、[工程来源](soft_dev/.agents/skills/software-engineering/references/sources.md)与[洞察来源](soft_insight/.agents/skills/software-insight/references/sources.md)。

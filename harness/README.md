@@ -38,6 +38,8 @@ node scripts/dispatch.mjs --demo
 
 目标项目 `.agents/skills/` 中已有的 `software-requirements`、`software-engineering` 和 `software-insight` 分别优先。在项目根用 `node "$H/scripts/resolve-skill.mjs" soft_insight` 核对实际来源。需求、工程分别换用 `soft_req`、`soft_dev`。这里的 `$H` 是通用 Harness 的根目录。解析工具只读指定的单个入口，任务意图由助手按规则判断。
 
+用 `node "$H/scripts/resolve-skill.mjs" --list` 查看已登记的名称。这条命令不读本机配置或技能正文。指定名称后才核对入口。项目根可以有别名，根目录下的技能路径和独立来源须使用真实目录与普通文件。入口损坏时会报错，不会自动换版。
+
 ## 让 Codex 在其他项目中使用
 
 先查看[入口模板](templates/CodexGlobal.md)。确定要让当前用户的 Codex 读取这些规则后，把仓库放在长期保留的位置。以下命令适用于已经初始化 Codex 用户目录的环境。

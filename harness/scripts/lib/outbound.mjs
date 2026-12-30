@@ -1,21 +1,15 @@
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { join, relative } from 'node:path';
-import { isUtf8 } from 'node:buffer';
+import { join } from 'node:path';
+import { checkRoot, readText, stat } from './local-files.mjs';
 
 // 与测试、发布和其他项目的排除词分开。配置损坏或经过链接时不能悄悄回退。
 export function readOutboundPolicy() {
   try {
     const folder = join(process.cwd(),'.harness');
-    const directory = lstatSync(folder,{throwIfNoEntry:false});
-    if (!directory) return {};
-    if (!directory.isDirectory() || relative(folder,realpathSync(folder)) !== '') throw Error();
+    if (!stat(folder)) return {};
+    checkRoot(folder);
     const file = join(folder,'outbound.local.json');
-    const info = lstatSync(file,{throwIfNoEntry:false});
-    if (!info) return {};
-    if (!info.isFile() || info.nlink !== 1 || info.size > 65536) throw Error();
-    const bytes = readFileSync(file);
-    if (!isUtf8(bytes)) throw Error();
-    const policy = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,''));
+    if (!stat(file)) return {};
+    const policy = JSON.parse(readText(file, 64 * 1024).replace(/^\uFEFF/,''));
     if (!Array.isArray(policy?.terms)) throw Error();
     return policy;
   } catch {

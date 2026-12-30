@@ -1,18 +1,15 @@
-import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync,
-  unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
+import { readText, stat, textLimit as limit } from './lib/local-files.mjs';
 
 const root = dirname(import.meta.dirname);
-const limit = 256 * 1024;
 const docs = new Set(['AGENTS.md','README.md','FEATURES.md','HARNESS.md','COLLABORATION.md','DISPATCH.md',
   'LEARNING.md','evals/README.md','evals/cases.json']);
 const slug = s => typeof s === 'string' && s.length <= 64 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s)
   && !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(s);
 const hash = text => text === null ? null : createHash('sha256').update(text).digest('hex');
-const stat = path => lstatSync(path,{throwIfNoEntry:false});
 
 function validate(names) {
   if (!names.length || names.length > 16 || new Set(names).size !== names.length)
@@ -41,13 +38,7 @@ function parents(name,create = false) {
 function read(name,max = limit) {
   if (!parents(name)) return null;
   const file = join(root,name);
-  const info = stat(file);
-  if (!info) return null;
-  if (!info.isFile() || info.nlink !== 1) throw new Error('不接受链接或特殊文件。');
-  if (info.size > max) throw new Error('文件大小超过限制。');
-  const bytes = readFileSync(file);
-  if (!isUtf8(bytes) || bytes.includes(0)) throw new Error('只接受 UTF-8 文本。');
-  return bytes.toString('utf8');
+  return stat(file) ? readText(file, max) : null;
 }
 
 // 新建后不再覆盖。摘要用于检查误改，不能替代对本地文件来源的核实。

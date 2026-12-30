@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, parse } from 'node:path';
 import test from 'node:test';
+import { copyFiles, workspace } from './workspace.mjs';
+import { openSkill, skills } from '../scripts/resolve-skill.mjs';
+import { moduleFiles } from '../scripts/lib/collection.mjs';
 
 const entries = {
   soft_req:'.agents/skills/software-requirements/SKILL.md',
@@ -19,17 +21,12 @@ function put(root,name,text) {
 }
 
 function fixture(t) {
-  const base = realpathSync(tmpdir());
-  const dir = mkdtempSync(join(base,'harness-routing-'));
-  t.after(() => {
-    assert.equal(dirname(realpathSync(dir)),base);
-    assert.ok(basename(dir).startsWith('harness-routing-'));
-    rmSync(dir,{recursive:true,maxRetries:5});
-  });
+  const dir = workspace(t, 'routing');
   const [h,project,independent] = ['harness','workspace/业务 项目','工程 独立版'].map(name => join(dir,name));
   const script = join(h,'scripts/resolve-skill.mjs');
   mkdirSync(project,{recursive:true});
-  cpSync(join(import.meta.dirname,'../scripts/resolve-skill.mjs'),script);
+  copyFiles(h, 'scripts/resolve-skill.mjs', 'scripts/lib/skills.mjs',
+    'scripts/lib/collection.mjs', 'scripts/lib/local-files.mjs');
   const run = (...ids) => spawnSync(process.execPath,[script,...ids],{cwd:project,encoding:'utf8',windowsHide:true});
   const config = paths => put(h,'harnesses.local.json',JSON.stringify(paths));
   function expect(id,path,text) {
@@ -41,19 +38,87 @@ function fixture(t) {
   function unavailable(...ids) {
     const {status,stderr,stdout} = run(...ids);
     assert.equal(status,1);
-    assert.match(stderr,/soft_req|soft_dev|soft_insight|harnesses.local.json/);
+    assert.ok(stderr.includes('harnesses.local.json') || Object.keys(skills).some(id => stderr.includes(id)),stderr);
     assert.equal(stdout,'');
   }
-  return {dir,h,project,independent,config,expect,unavailable};
+  return {dir,h,project,independent,config,expect,unavailable,run};
 }
 
-for (const [id,entry] of Object.entries(entries)) {
+test('列出登记项不读取本机配置或任何入口，路由与发布使用相同的技能', t => {
+  const {h,run,unavailable} = fixture(t);
+  put(h,'harnesses.local.json','{');
+  const {status,stdout,stderr} = run('--list');
+  assert.equal(status,0,stderr);
+  assert.equal(stderr,'');
+  assert.deepEqual(stdout.trim().split(/\r?\n/),Object.keys(skills));
+  assert.deepEqual(Object.keys(moduleFiles),Object.keys(skills));
+  assert.equal(new Set(Object.values(skills)).size,Object.keys(skills).length);
+  for (const [id,files] of Object.entries(moduleFiles)) {
+    assert.match(id,/^[a-z][a-z0-9_]*$/);
+    assert.match(skills[id],/^[a-z][a-z0-9-]*$/);
+    const entry = '.agents/skills/' + skills[id] + '/SKILL.md';
+    assert.deepEqual(files.filter(name => name.endsWith('/SKILL.md')),[entry]);
+    assert.equal(new Set(files.map(name => name.toLowerCase())).size,files.length);
+    assert.ok(files.some(name => name.endsWith('.test.mjs')));
+    assert.ok(Object.isFrozen(files));
+  }
+  unavailable('--list','soft_dev');
+});
+
+test('从项目根的别名打开时仍使用同一份项目技能', t => {
+  const {dir,project} = fixture(t);
+  const alias = join(dir,'opened');
+  const path = put(project,entries.soft_dev,'项目版');
+  symlinkSync(project,alias,'junction');
+  assert.deepEqual(openSkill('soft_dev',alias),{path,body:'项目版'});
+});
+
+test('项目内部的目录联接不能借用另一份技能', t => {
+  const {dir,project,independent,unavailable} = fixture(t);
+  put(join(dir,'soft_dev'),entries.soft_dev,'同级');
+  put(independent,entries.soft_dev,'其他项目');
+  symlinkSync(join(independent,'.agents'),join(project,'.agents'),'junction');
+  unavailable('soft_dev');
+});
+
+test('项目只要指定了技能目录，入口缺失也不能回退到可用的同级副本', t => {
+  const {dir,project,unavailable} = fixture(t);
+  put(join(dir,'soft_dev'),entries.soft_dev,'同级');
+  mkdirSync(dirname(join(project,entries.soft_dev)),{recursive:true});
+  unavailable('soft_dev');
+});
+
+test('显式来源经过目录联接或仅指定当前盘根时不可用', t => {
+  const {dir,independent,config,unavailable} = fixture(t);
+  const source = join(dir,'alias');
+  put(independent,entries.soft_dev,'另一来源');
+  symlinkSync(independent,source,'junction');
+  config({soft_dev:source});
+  unavailable('soft_dev');
+  if (process.platform === 'win32') {
+    config({soft_dev:independent.slice(parse(independent).root.length - 1)});
+    unavailable('soft_dev');
+  }
+});
+
+test('入口只接受有内容、大小合规的 UTF-8 文本，保留正文换行', t => {
+  const {project,expect,unavailable} = fixture(t);
+  const entry = entries.soft_dev;
+  const file = put(project,entry,'\uFEFF工程\r\n');
+  expect('soft_dev',file,'工程\r\n');
+  for (const bad of ['\0正文',Buffer.from([0xff]),'x'.repeat(256 * 1024 + 1)]) {
+    put(project,entry,bad);
+    unavailable('soft_dev');
+  }
+});
+
+for (const [id,skill] of Object.entries(skills)) {
   test(id + ' 独立存在时只读同级入口，不需要其他目录', t => {
     const {dir,project,expect,unavailable} = fixture(t);
-    const file = put(join(dir,id),entry,'入口 ' + id);
+    const file = put(join(dir,id),'.agents/skills/' + skill + '/SKILL.md','入口 ' + id);
     put(dirname(file),'references/extra.md','不应一次加载全部主题');
     expect(id,file,'入口 ' + id);
-    for (const other of Object.keys(entries)) if (other !== id) unavailable(other);
+    for (const other of Object.keys(skills)) if (other !== id) unavailable(other);
     assert.deepEqual(readdirSync(project),[]);
   });
 }

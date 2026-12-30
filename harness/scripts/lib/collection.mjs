@@ -1,33 +1,51 @@
-import { skills } from '../resolve-skill.mjs';
+// 在这里登记同级目录、技能名与已复核的文件。只生成清单，不扫描目录或读取技能。
+const catalog = {
+  soft_req: {
+    skill: 'software-requirements',
+    references: ['acceptance','change','discovery','features','positioning','prototyping','scope','sources','ux-design'],
+    assets: ['pm-skills-LICENSE.txt','brief.md','change.md','prototype.md','requirements.md',
+      'openspec-LICENSE.txt','spec-kit-LICENSE.txt'],
+    files: ['examples/petclinic.md','examples/workshop.md'],
+  },
+  soft_dev: {
+    skill: 'software-engineering',
+    references: ['architecture','backend','data','delivery','frontend','operations','performance',
+      'qa','release','reuse','security','sources','verification'],
+    assets: ['pm-skills-LICENSE.txt','change.md','decision.md','project.md','qa.md','release.md',
+      'rollout.md','spec-kit-LICENSE.txt'],
+    files: [
+      'examples/petclinic.md','scripts/install.mjs',
+      'evals/fixtures/scores/README.md','evals/fixtures/scores/checks.mjs','evals/fixtures/scores/report.mjs',
+      ...['README.md','booking.mjs','boundaries.json','check-browser.mjs','http.mjs','start.mjs',
+        'public/index.html','public/page.js','public/style.css'].map(name => 'examples/workshop/' + name),
+      'tests/helpers/claim.mjs','tests/install.test.mjs','tests/workshop.test.mjs',
+    ],
+  },
+  soft_insight: {
+    skill: 'software-insight',
+    references: ['experimentation','feedback-analysis','metrics','opportunity-discovery',
+      'product-analytics','product-review','sources','user-research'],
+    assets: ['pm-skills-LICENSE.txt','experiment.md','finding.md','metric.md'],
+    scripts: ['outcomes.mjs'],
+    files: ['examples/workshop.md','examples/observations.json','tests/outcomes.test.mjs'],
+  },
+};
 
-// 清单只列已复核的文件。发布时不递归收集项目内容，也不读取业务项目中的技能覆盖。
-const shared = ['.gitignore','AGENTS.md','README.md','evals/README.md','tests/docs.test.mjs'];
-function skillFiles(id, references, assets, scripts = []) {
-  const folder = '.agents/skills/' + skills[id] + '/';
-  return ['SKILL.md','agents/openai.yaml','assets/pm-skills-LICENSE.txt',
-    ...references.map(name => 'references/'+name+'.md'), ...assets.map(name => 'assets/'+name),
-    ...scripts.map(name => 'scripts/'+name)
-  ].map(name => folder+name);
+function publicFiles({skill, references = [], assets = [], scripts = [], files = []}) {
+  const folder = '.agents/skills/' + skill + '/';
+  return Object.freeze([
+    '.gitignore','AGENTS.md','README.md','evals/README.md','tests/docs.test.mjs',
+    folder + 'SKILL.md', folder + 'agents/openai.yaml',
+    ...references.map(name => folder + 'references/' + name + '.md'),
+    ...assets.map(name => folder + 'assets/' + name),
+    ...scripts.map(name => folder + 'scripts/' + name),
+    ...files,
+  ]);
 }
 
-export const moduleFiles = Object.freeze({
-  soft_req: Object.freeze([...shared, 'examples/petclinic.md', 'examples/workshop.md',
-    ...skillFiles('soft_req',['acceptance','change','discovery','features','positioning','prototyping',
-      'scope','sources','ux-design'],
-      ['brief.md','change.md','prototype.md','requirements.md','openspec-LICENSE.txt','spec-kit-LICENSE.txt'])]),
-  soft_dev: Object.freeze([...shared, 'examples/petclinic.md', 'scripts/install.mjs',
-    ...skillFiles('soft_dev',['architecture','backend','data','delivery','frontend','operations','performance',
-      'qa','release','reuse','security','sources','verification'],
-      ['change.md','decision.md','project.md','qa.md','release.md','rollout.md','spec-kit-LICENSE.txt']),
-    'evals/fixtures/scores/README.md','evals/fixtures/scores/checks.mjs','evals/fixtures/scores/report.mjs',
-    ...['README.md','booking.mjs','boundaries.json','check-browser.mjs','http.mjs','start.mjs',
-      'public/index.html','public/page.js','public/style.css'].map(name => 'examples/workshop/'+name),
-    'tests/helpers/claim.mjs','tests/install.test.mjs','tests/workshop.test.mjs']),
-  soft_insight: Object.freeze([...shared,'examples/workshop.md','examples/observations.json','tests/outcomes.test.mjs',
-    ...skillFiles('soft_insight',['experimentation','feedback-analysis','metrics','opportunity-discovery',
-      'product-analytics','product-review','sources','user-research'],
-      ['experiment.md','finding.md','metric.md'],['outcomes.mjs'])]),
-});
+const entries = Object.entries(catalog);
+export const skills = Object.freeze(Object.fromEntries(entries.map(([id, spec]) => [id, spec.skill])));
+export const moduleFiles = Object.freeze(Object.fromEntries(entries.map(([id, spec]) => [id, publicFiles(spec)])));
 
 export const collectionFiles = Object.freeze(['AGENTS.md','README.md','scripts/Install-Harness.ps1',
   'scripts/Test-Harness.ps1','scripts/dispatch.mjs','tests/Run.ps1']);
