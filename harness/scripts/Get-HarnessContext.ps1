@@ -7,6 +7,7 @@ param(
     [string] $Id,
     [switch] $ForEdit,
     [switch] $CheckEvidence,
+    [switch] $Titles,
     [string] $Query,
     [ValidateRange(1,20)][int] $Limit = 5,
     [ValidateRange(0,2147483647)][int] $Skip = 0,
@@ -15,17 +16,20 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $search = $PSBoundParameters.ContainsKey('Query')
+if ($Titles -and ($search -or $Id -or $ForEdit -or $CheckEvidence)) {
+    throw '标题分页不能与 -Query、-Id、-ForEdit 或 -CheckEvidence 同用。'
+}
 if ($CheckEvidence -and ($Kind -ne 'tasks' -or !$Id -or $ForEdit -or $search)) {
     throw '证据检查仅可与 -Kind tasks -Id 任务号同用。'
 }
-if ($search) {
-    if ($ForEdit -or !$Query.Trim() -or $Query.Length -gt 120 -or $Query -match '[\r\n\x00]') {
-        throw '查询词须为 1 到 120 个单行字符，检索摘录不能与 -ForEdit 同用。'
-    }
+if ($search -and ($ForEdit -or !$Query.Trim() -or $Query.Length -gt 120 -or $Query -match '[\r\n\x00]')) {
+    throw '查询词须为 1 到 120 个单行字符，检索摘录不能与 -ForEdit 同用。'
+}
+$seen = 0L
+if ($search -or $Titles) {
     $hits = [Collections.Generic.List[object]]::new()
-    $seen = 0L
 } elseif ($PSBoundParameters.ContainsKey('Limit') -or $PSBoundParameters.ContainsKey('Skip')) {
-    throw '请指定 -Query 再使用分页。'
+    throw '请指定 -Query 或 -Titles 再使用分页。'
 }
 if ($Id -and !$Kind) { throw '指定 -Id 时也要指定 -Kind tasks 或 -Kind memory。' }
 if ($ForEdit -and !$Id) { throw '编辑前请指定 -Kind 和 -Id，逐条核对原文。' }
@@ -79,6 +83,15 @@ foreach ($scope in $kinds) {
 
     foreach ($note in $notes) {
         Assert-HarnessPath $note
+        # 标题按文件计数。跳过的记录和下一页的首条都不必打开。
+        if ($Titles) {
+            $seen++
+            if ($seen -le $Skip) { continue }
+            if ($hits.Count -eq $Limit) {
+                $hits[-1].NextSkip = $seen - 1
+                return $hits
+            }
+        }
         if ($search -and $note.Length -gt 1MB) { throw "记录过大，请单独核对 $scope/$($note.Name)。" }
         $reader = if ($ForEdit -or $search -or $CheckEvidence) {
             [IO.StreamReader]::new($note.FullName, [Text.UTF8Encoding]::new($false, $true))
@@ -142,10 +155,25 @@ foreach ($scope in $kinds) {
                 if ($reader.Peek() -ge 0) { "… 已截断，完整记录见 $($note.FullName)" }
                 return
             }
-            $line = "$scope`t$($note.BaseName)`t$(Get-HarnessTitle $reader)"
+            $title = Get-HarnessTitle $reader
+            if ($Titles) {
+                $hits.Add([pscustomobject]@{
+                    Kind = $scope
+                    Id = $note.BaseName
+                    Title = $title
+                    NextSkip = $null
+                })
+                continue
+            }
+            $line = "$scope`t$($note.BaseName)`t$title"
             $remaining -= $line.Length + 1
-            if ($remaining -lt 0) { "… 列表已截断，从 $($note.FullName) 继续查看。"; return }
+            if ($remaining -lt 0) {
+                $kindOption = if ($Kind) { " -Kind $Kind" } else { '' }
+                "… 列表已截断，请在同一项目用 -Titles -Skip $seen$kindOption 继续查看。"
+                return
+            }
             $line
+            $seen++
         } finally {
             $reader.Dispose()
         }
@@ -153,4 +181,4 @@ foreach ($scope in $kinds) {
 }
 
 if ($Id) { throw "找不到记录 .harness/$Kind/$Id.md" }
-if ($search) { $hits }
+if ($search -or $Titles) { $hits }

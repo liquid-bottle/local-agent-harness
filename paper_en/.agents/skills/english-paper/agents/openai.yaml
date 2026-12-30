@@ -1,0 +1,4 @@
+interface:
+  display_name: "英文论文写作"
+  short_description: "按期刊模板编译 LaTeX，起草与润色英文论文，核对证据、引文和返修稿"
+  default_prompt: "用 $english-paper 处理这篇英文稿。期刊整稿先核对官方模板，用 LaTeX 编译。改写时保留术语和引文，逐项核实数字与结论。"

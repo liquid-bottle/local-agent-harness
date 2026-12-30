@@ -38,6 +38,24 @@ function Assert-HarnessSkillName([string] $Name, [string] $Folder) {
     }
 }
 
+function Assert-HarnessSkillBody([string] $Path, [string] $Content, [int] $LineNumber) {
+    if ([string]::IsNullOrWhiteSpace($Content)) { throw "${Path}:$LineNumber 正文为空。" }
+    $fence = ''
+    foreach ($line in $Content.Split("`n")) {
+        if ($fence) {
+            # 结束围栏须同字符、至少等长，后面只能跟空白。
+            if ($line -match '^ {0,3}(`{3,}|~{3,})[ \t]*$' -and $Matches[1].StartsWith($fence)) {
+                $fence = ''
+            }
+        } elseif ($line -match '^ {0,3}(`{3,}(?=[^`]*$)|~{3,})') {
+            $fence = $Matches[1]
+        } elseif ($line -match '^\s*\[TODO:[^\]]*\]\s*$') {
+            throw "${Path}:$LineNumber 正文含未填写的 TODO 占位符。"
+        }
+        $LineNumber++
+    }
+}
+
 $body = [IO.File]::ReadAllText($agents.FullName).Replace("`r`n", "`n").Trim()
 if (!$body) { throw 'AGENTS.md 为空。' }
 $links = @(Get-HarnessLinks $agents $body)
@@ -55,7 +73,8 @@ foreach ($entry in $imports.GetEnumerator()) {
 foreach ($skill in $skills) {
     $file = Get-Item -LiteralPath (Join-Path $skill.FullName 'SKILL.md')
     $text = [IO.File]::ReadAllText($file.FullName).Replace("`r`n", "`n")
-    $header = [regex]::Match($text, '(?s)\A---\n(.*?)\n---(?:\n|$)').Groups[1].Value
+    $frontMatter = [regex]::Match($text, '(?s)\A---\n(.*?)\n---(?:\n|$)')
+    $header = $frontMatter.Groups[1].Value
     # 仅识别顶层的简单键。缩进行可能是 metadata 的子键或描述正文。
     $fields = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     $pattern = '(?m)^(?<q>[''"]?)(?<key>[\w-]+)\k<q>[ \t]*:[ \t]*(?<value>.*)(?<more>(?:\n(?:[ \t].*)?)*)'
@@ -85,6 +104,8 @@ foreach ($skill in $skills) {
     }
     if (!$description -or $description -match '^(?:null|~)$|^\[TODO:') { throw "$name 缺少有效的 description。" }
     if (@($description.EnumerateRunes()).Count -gt 1024) { throw "$name 的 description 超过 1024 个字符。" }
+    $firstLine = $header.Split("`n").Length + 3  # 跳过两行 --- 和中间的字段。
+    Assert-HarnessSkillBody ".agents/skills/$($skill.Name)/SKILL.md" $text.Substring($frontMatter.Length) $firstLine
     if ($file.FullName -notin $links) { throw "AGENTS.md 没有链接到 $name 的 SKILL.md。" }
     # 全局安装只链接技能目录。跨出该目录的相对链接在源目录有效，换项目后却可能指向别处。
     foreach ($target in Get-HarnessLinks $file $text) {

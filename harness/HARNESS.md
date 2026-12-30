@@ -19,8 +19,11 @@
 & "$H/scripts/Get-HarnessContext.ps1" -Kind memory
 & "$H/scripts/Get-HarnessContext.ps1" -Kind tasks
 & "$H/scripts/Get-HarnessContext.ps1" -Query '取件码' -Limit 3
+& "$H/scripts/Get-HarnessContext.ps1" -Titles -Kind memory -Limit 6
 node "$H/scripts/learn.mjs" report
 ```
+
+只浏览标题时用 `-Titles`，可按 `-Kind` 限定任务或记忆。需要下一页时，沿用同一条件，把末条的 `NextSkip` 传给 `-Skip`。默认标题清单过长时也会给出续查命令。增删记录后从头查。
 
 `-Query` 按字面搜索当前项目在办任务和记忆的标题、正文，忽略大小写。每个匹配行只给一条短摘录和编号、行号，不读归档。默认给 5 条，可用 `-Limit` 设为 1 到 20。末条有 `NextSkip` 时用同样的查询加 `-Skip` 续查。期间有改动就从头查。只搜索单行，遇到超过 1 MiB 的单条记录会提示单独处理。摘录不代替原文，不能据此覆盖笔记。
 
@@ -69,6 +72,16 @@ node "$H/scripts/learn.mjs" report
 | 论文 | 结果段交代样本和观察值，讨论段解释局限。英文稿按目标刊物和本领域的常用术语写。图表从原始数据复算 | 引用是否真的支持这句话？观察到相关性时有没有擅自写成因果？ |
 
 比如给科研项目做可视化页面，前端负责交互和阅读顺序，代码负责可维护性，论文标准约束坐标、单位、数据来源和结论。跨模型协作时，把关键约束和验法分别放进任务的 `constraints` 和 `checks`，只传本次需要、允许共享的内容。
+
+## 英文论文怎样写到证据允许的位置
+
+直接在论文项目里说要交付什么。比如“按表 2 写一段英文结果，给出实际分母，保留引文键。讨论另列，只写作者能解释的部分”。[写作分册入口](.agents/skills/write-paper/SKILL.md)优先读取该项目的 `english-paper`。想核实当前版本，从项目根运行 `node "$H/scripts/resolve-skill.mjs" paper_en`，首行就是实际入口。
+
+英文期刊整稿先核实刊名、文章类型和初投或返修要求。按该刊模板编译 LaTeX，核对文献、交叉引用与页面，交可复编源码和 PDF。尚未定刊时保留可迁移的稿件，说明还缺哪项期刊核对。
+
+“只改语法”保留原有判断。“重写摘要”可重排重点，数字和限定条件仍回查原表。“只列审稿人希望补的证据”停在问题清单。如果交付是软件实验的论文，先处理文字。确实还要更改系统或重跑程序时，按许可另行验证。
+
+分册可单独用。它的离线工具能比对数字、出现次数、常见引文键和指定术语，不判断文献能否支撑结论。作者原件、底稿、审稿信和项目记忆都留在论文项目里。
 
 ## 怎样做一套有辨识度的成品
 
@@ -194,8 +207,11 @@ $inputs = @{ '价格合计' = 'prices.csv'; '标题内容' = 'title.txt' }
 
 ## 哪些做法来自哪里
 
+- 子目录约定参考 [OpenAI 的项目指令查找顺序](https://learn.chatgpt.com/docs/agent-configuration/agents-md)。技能校验与试用参考 [OpenAI 的示例校验器](https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/skill-creator/scripts/quick_validate.py)、[技能评测](https://developers.openai.com/blog/eval-skills)和 [Google 的 skill-reach](https://github.com/google/skill-reach)。首次选用、最终到达与产物质量分别看。
+- [Anthropic 的长任务实践](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents)提醒交接时保住验收动作，[工具设计](https://www.anthropic.com/engineering/writing-tools-for-agents)用于标题分页。批量操作的部分失败参考 [Google AIP-234](https://google.aip.dev/234) 和 [ADK 的工具重试处理](https://github.com/google/adk-python/blob/main/src/google/adk/plugins/reflect_retry_tool_plugin.py)。这里只借用检查方法。
+
 - 产品页可观察 [Apple 的产品展示](https://www.apple.com/macbook-air/)如何切换全景与细节。颜色含义参考 [Primer](https://github.com/primer/primitives/blob/main/DESIGN_TOKENS_GUIDE.md)、[Carbon](https://carbondesignsystem.com/elements/color/overview/) 和[数据图表用色](https://carbondesignsystem.com/data-visualization/color-palettes/)。网页对比度见 [WCAG 文字](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)、[非文字](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)和[计算方法](https://www.w3.org/WAI/WCAG22/Techniques/general/G18)。
-- 演示的渲染检查参考 [Anthropic 的 PPTX 技能](https://github.com/anthropics/skills/blob/main/skills/pptx/SKILL.md)，阅读顺序参考 [Microsoft 的演示](https://support.microsoft.com/en-us/powerpoint/accessibility/video-create-slides-with-an-accessible-reading-order)。排版另看 [W3C 中文禁则](https://www.w3.org/TR/clreq/#prohibition_rules_for_line_start_end)、[PDF 阅读顺序](https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF3.html)和 [GOV.UK 的表格](https://design-system.service.gov.uk/components/table/)。论文应核对目标模板，[Typst 的 IEEE 示例](https://github.com/typst/templates/blob/main/charged-ieee/lib.typ)只代表一类版式。
+- 演示的渲染检查参考 [Anthropic 的 PPTX 技能](https://github.com/anthropics/skills/blob/main/skills/pptx/SKILL.md)，阅读顺序参考 [Microsoft 的演示](https://support.microsoft.com/en-us/powerpoint/accessibility/video-create-slides-with-an-accessible-reading-order)。排版另看 [W3C 中文禁则](https://www.w3.org/TR/clreq/#prohibition_rules_for_line_start_end)、[PDF 阅读顺序](https://www.w3.org/WAI/WCAG22/Techniques/pdf/PDF3.html)和 [GOV.UK 的表格](https://design-system.service.gov.uk/components/table/)。英文期刊论文从目标期刊的作者页取 LaTeX 模板，例如 [PLOS ONE 的说明](https://journals.plos.org/plosone/s/latex)。
 - 界面设计参考 [Anthropic 的前端技能](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md) 和 [Vercel 的界面检查表](https://github.com/vercel-labs/agent-skills/blob/main/skills/web-design-guidelines/references/command.md)。代码取舍参考 [Google 的代码评审指南](https://github.com/google/eng-practices/blob/master/review/reviewer/looking-for.md)，重点看复杂度、命名、测试和项目一致性。
 - 保留作者语气参考 [Humanizer](https://github.com/blader/humanizer/blob/main/SKILL.md)，中文说明参考 [中文技术文档规范](https://github.com/ruanyf/document-style-guide/blob/master/docs/text.md)。学术写作参考 [Scientific Agent Skills](https://github.com/K-Dense-AI/scientific-agent-skills/blob/main/skills/scientific-writing/SKILL.md) 中对证据和不确定性的处理。
 

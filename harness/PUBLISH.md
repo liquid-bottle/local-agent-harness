@@ -58,6 +58,7 @@ node scripts/publish.mjs --diff HARNESS.md tests/Test-HarnessCatalog.ps1
 node scripts/publish.mjs --diff --module soft_req
 node scripts/publish.mjs --diff --module soft_dev
 node scripts/publish.mjs --diff --module soft_insight
+node scripts/publish.mjs --diff --module paper_en
 node scripts/publish.mjs --diff --module soft_req --module soft_dev AGENTS.md
 ```
 

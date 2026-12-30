@@ -1,0 +1,56 @@
+\hypersetup{hidelinks}
+\begin{document}
+\vspace*{0.2in}
+
+\begin{flushleft}
+{\Large
+\textbf{First-click accuracy in library catalogue views with and without publication years}
+}
+\newline
+\\
+Writing exercise with synthetic data. Not for submission.
+\end{flushleft}
+
+\section*{Abstract}
+In this simulation, 50 readers chose a catalogue view showing titles and publication years, while 50 chose a view showing titles alone. Among readers whose first click was recorded, 30 of 40 (75\%) in the title-and-year group selected the requested edition, compared with 30 of 50 (60\%) in the title-only group. The two groups would have equal accuracy only if all 10 unrecorded choices were incorrect. Self-selection prevents us from isolating the effect of displaying the year.
+
+\clearpage
+\newgeometry{top=0.85in,left=1in,right=1in,footskip=0.75in}
+\linenumbers
+
+\section*{Introduction}
+Two editions of a book can share a title. How often do readers open the requested edition on their first click when the catalogue lists publication years alongside titles? We compared two views of the same catalogue and asked whether gaps in the log could explain the difference in accuracy.
+
+\section*{Materials and methods}
+In a simulated search task, each of 100 readers chose one of two views. One view listed titles and publication years. The other listed titles alone. Each reader then tried to open a specified edition of a book.
+
+When a click was recorded, the log identified the first entry opened. It contained no search times. We calculated accuracy separately for each view, dividing the number of correct first choices by the number of recorded first clicks.
+
+\input{revised.tex}
+The observed difference was 15 percentage points (Table~\ref{table1}).
+
+\begin{table}[!ht]
+\centering
+\caption{\textbf{First choices by catalogue view.}}
+\begin{tabular}{|l+r|r|r|r|r|}
+\hline
+View & Readers & Recorded & Missing & Correct & Accuracy \\ \thickhline
+Title and year & 50 & 40 & 10 & 30 & 75\% \\ \hline
+Title only & 50 & 50 & 0 & 30 & 60\% \\ \hline
+\end{tabular}
+\begin{flushleft}
+Accuracy is the percentage of recorded first clicks that opened the requested edition.
+\end{flushleft}
+\label{table1}
+\end{table}
+
+If all 10 unrecorded choices were incorrect, accuracy would be 60\% in both groups. If all were correct, accuracy would be 80\% in the title-and-year group and 60\% in the title-only group. Across all readers, the difference could therefore range from 0 to 20 percentage points.
+
+\section*{Discussion}
+Missing clicks could account for the entire gap, but only if every unrecorded choice was incorrect. Each correct choice among those 10 would add two percentage points to the difference. The range reflects uncertainty about the missing clicks alone.
+
+A complete log would tell us how often readers in each group chose the right edition. It would still leave open whether displaying the year helped them do so. Readers who knew the book well might have been more likely to select the view showing years and to recognise the requested edition. We have no measure of that familiarity.
+
+\nolinenumbers
+\bibliography{sample}
+\end{document}

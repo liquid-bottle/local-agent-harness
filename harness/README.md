@@ -26,17 +26,20 @@ node scripts/dispatch.mjs --demo
 
 例如“分析这些工单，判断要不要再做导出中心”先从洞察提取障碍、反例和证据限制，再由需求阶段比较方案。直接说“导出按钮找不到，要不要新做一个页面”时只需需求分析。说“给订单列表加导出，保留筛选条件”就直接开发。
 
-完整仓库中，`harness/`、`soft_req/`、`soft_dev/`、`soft_insight/` 位于同一级。每份可以单独使用。使用其他位置时，在通用目录中新建不提交的 `harnesses.local.json`，只填写需要更改的项。路径用绝对路径，可用正斜杠。
+写英文论文时，直接说“根据这张表写 Results，只用附件，给我一段英文”。[写作入口](.agents/skills/write-paper/SKILL.md)会读取 `paper_en`，按需核对论证、英文表达、数据与引文。英文期刊整稿先用目标期刊的 LaTeX 模板编译，交源码和 PDF。要写审稿回复，交代哪些修改已经完成。普通邮件翻译或解释他人论文不启动写作流程。
+
+完整仓库中，`harness/`、`soft_req/`、`soft_dev/`、`soft_insight/`、`paper_en/` 位于同一级。每份可以单独使用。使用其他位置时，在通用目录中新建不提交的 `harnesses.local.json`，只填写需要更改的项。路径用绝对路径，可用正斜杠。
 
 ```json
 {
   "soft_req": "<需求分析目录>",
   "soft_dev": "<软件工程目录>",
-  "soft_insight": "<产品洞察目录>"
+  "soft_insight": "<产品洞察目录>",
+  "paper_en": "<英文论文写作目录>"
 }
 ```
 
-目标项目 `.agents/skills/` 中已有的 `software-requirements`、`software-engineering` 和 `software-insight` 分别优先。在项目根用 `node "$H/scripts/resolve-skill.mjs" soft_insight` 核对实际来源。需求、工程分别换用 `soft_req`、`soft_dev`。这里的 `$H` 是通用 Harness 的根目录。解析工具只读指定的单个入口，任务意图由助手按规则判断。
+目标项目 `.agents/skills/` 中已有的 `software-requirements`、`software-engineering`、`software-insight` 和 `english-paper` 分别优先。在项目根用 `node "$H/scripts/resolve-skill.mjs" soft_insight` 核对实际来源。需求、工程和英文论文分别换用 `soft_req`、`soft_dev` 和 `paper_en`。这里的 `$H` 是通用 Harness 的根目录。解析工具只读指定的单个入口，任务意图由助手按规则判断。
 
 用 `node "$H/scripts/resolve-skill.mjs" --list` 查看已登记的名称。这条命令不读本机配置或技能正文。指定名称后才核对入口。项目根可以有别名，根目录下的技能路径和独立来源须使用真实目录与普通文件。入口损坏时会报错，不会自动换版。
 

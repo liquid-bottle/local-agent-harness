@@ -44,11 +44,28 @@ try {
     )
     if ((@(& $lookup) -join "`n") -cne ($expected -join "`n")) { throw '列表泄露正文、遗漏标题或混入归档记录。' }
 
+    $first = @(& $lookup -Titles -Limit 2)
+    $second = @(& $lookup -Titles -Limit 2 -Skip $first[-1].NextSkip)
+    $third = @(& $lookup -Titles -Limit 2 -Skip $second[-1].NextSkip)
+    if ($first.Count -ne 2 -or $null -ne $first[0].NextSkip -or $first[1].NextSkip -ne 2 -or
+        $second.Count -ne 2 -or $null -ne $second[0].NextSkip -or $second[1].NextSkip -ne 4 -or
+        $third.Count -ne 1 -or $null -ne $third[0].NextSkip) { throw '标题续查位置不正确。' }
+    $rows = foreach ($item in ($first + $second + $third)) {
+        if (($item.PSObject.Properties.Name -join ',') -cne 'Kind,Id,Title,NextSkip') { throw '标题页返回了多余或缺失的字段。' }
+        "$($item.Kind)`t$($item.Id)`t$($item.Title)"
+    }
+    if (($rows -join "`n") -cne ($expected -join "`n")) { throw '标题翻页改变了顺序、范围或标题内容。' }
+    $tail = @(& $lookup -Titles -Kind memory -Skip 2 -Limit 2)
+    if (($tail.Id -join ',') -cne 'c,d' -or $null -ne $tail[-1].NextSkip -or
+        @(& $lookup -Titles -Skip 2147483647).Count) { throw '分类标题末页恰好填满或跳过全部时仍提示续查。' }
+
     $other = Join-Path $work '另一个 项目'
     $null = New-Item -ItemType Directory -Path $other
     Push-Location -LiteralPath $other
     try {
-        if (@(& $lookup).Count -or @(& $lookup -Query '报表').Count) { throw '空项目读到了脚本目录或父项目的记录。' }
+        if (@(& $lookup).Count -or @(& $lookup -Titles).Count -or @(& $lookup -Query '报表').Count) {
+            throw '空项目读到了脚本目录或父项目的记录。'
+        }
         Assert-ContextError @{Kind = 'tasks'; Id = 'report'} '找不到记录'
         $otherTitle = '# 另一个项目'
         foreach ($name in 'tasks/report.md', 'memory/c.md') {
@@ -57,6 +74,8 @@ try {
             [IO.File]::WriteAllText($otherPath, $otherTitle)
         }
         if ((& $lookup -Kind tasks -Id report) -cne $otherTitle -or
+            (& $lookup -Titles -Kind tasks).Title -cne $otherTitle -or
+            (& $lookup -Titles -Kind tasks -ProjectRoot $work).Title -cne '# 报表' -or
             @(& $lookup -Query '报表').Count -or
             (& $lookup -ProjectRoot $work -Query '报表').Id -cne 'report' -or
             (& $lookup -Kind memory -Id c) -cne $otherTitle -or
@@ -104,6 +123,14 @@ try {
     Assert-ContextError @{Query = '   '} '查询'
     Assert-ContextError @{Query = 'a'; Id = 'a'; Kind = 'memory'; ForEdit = $true} '查询'
     Assert-ContextError @{Limit = 3} '请指定'
+    Assert-ContextError @{Skip = 0} '请指定'
+    Assert-ContextError @{Titles = $true; Query = '报表'} '标题分页'
+    Assert-ContextError @{Titles = $true; Kind = 'tasks'; Id = 'report'} '标题分页'
+    Assert-ContextError @{Titles = $true; ForEdit = $true} '标题分页'
+    Assert-ContextError @{Titles = $true; CheckEvidence = $true} '标题分页'
+    Assert-ContextError @{Titles = $true; Limit = 0} 'ParameterArgumentValidationError'
+    Assert-ContextError @{Titles = $true; Limit = 21} 'ParameterArgumentValidationError'
+    Assert-ContextError @{Titles = $true; Skip = -1} 'ParameterArgumentValidationError'
     Assert-ContextError @{Query = 'a'; Limit = 0} 'ParameterArgumentValidationError'
     Assert-ContextError @{Query = 'a'; Skip = -1} 'ParameterArgumentValidationError'
     Assert-ContextError @{Query = 'a'; Id = 'missing'; Kind = 'memory'} '找不到记录'
@@ -113,6 +140,39 @@ try {
     [IO.File]::WriteAllText($oversize,('x' * (1MB + 1)))
     Assert-ContextError @{Query = 'x'; Kind = 'memory'} '记录过大'
     if ((& $lookup -Kind tasks -Query 'UTC+8').Id -ne 'report') { throw '指定任务范围时读取了记忆。' }
+    $titles = @(& $lookup -Titles)
+    $rest = @(& $lookup -Titles -Skip $titles[-1].NextSkip)
+    if ($titles.Count -ne 5 -or $titles[-1].NextSkip -ne 5 -or ($rest.Id -join ',') -cne 'huge,weekly' -or
+        ($rest.Title -join ',') -cne '（标题过长）,# 周报' -or
+        $before -ne (Get-FileHash -LiteralPath $otherNote).Hash) { throw '标题页未限制长度、读取正文或修改了记录。' }
+
+    # 64 行，每行含换行符 125 个字符。再加一条时应从未显示的首条续查。
+    $batch = Join-Path $work '列表'
+    $folder = [IO.Directory]::CreateDirectory((Join-Path $batch '.harness/memory')).FullName
+    foreach ($i in 1..64) {
+        [IO.File]::WriteAllText((Join-Path $folder ('m{0:00}.md' -f $i)), '# ' + ('字' * 111))
+    }
+    $full = @(& $lookup -ProjectRoot $batch)
+    if ($full.Count -ne 64 -or ($full -join "`n").Length -ne 7999) { throw '标题列表恰好达到上限时被截断。' }
+    [IO.File]::WriteAllText((Join-Path $folder 'm65.md'), "# 续查`n隐藏正文")
+    $limited = @(& $lookup -Kind memory -ProjectRoot $batch)
+    if ($limited.Count -ne 65 -or $limited[-1] -notmatch '-Titles -Skip 64 -Kind memory' -or
+        $limited[-1].Contains($batch) -or (& $lookup -Titles -Skip 64 -Kind memory -ProjectRoot $batch).Title -cne '# 续查') {
+        throw '标题列表截断提示缺少准确的分类续查参数，或暴露项目路径。'
+    }
+    $tasks = [IO.Directory]::CreateDirectory((Join-Path $batch '.harness/tasks')).FullName
+    [IO.File]::WriteAllText((Join-Path $tasks 'one.md'), '# 任务')
+    $single = @(& $lookup -Titles -Limit 1 -ProjectRoot $batch)
+    $page = @(& $lookup -Titles -Skip $single[-1].NextSkip -Limit 20 -ProjectRoot $batch)
+    if ($single.Count -ne 1 -or $single[0].Id -cne 'one' -or $single[0].NextSkip -ne 1 -or
+        $page.Count -ne 20 -or $page[0].Id -cne 'm01' -or $page[-1].Id -cne 'm20' -or $page[-1].NextSkip -ne 21) {
+        throw '标题页跨分类续查时改变页大小导致错位。'
+    }
+    $mixed = @(& $lookup -ProjectRoot $batch)
+    if ($mixed[-1] -notmatch '-Titles -Skip 64' -or $mixed[-1] -match '-Kind' -or
+        ((& $lookup -Titles -Skip 64 -ProjectRoot $batch).Id -join ',') -cne 'm64,m65') {
+        throw '混合列表截断后续查漏掉了标题或改变了分类范围。'
+    }
 
     Assert-ContextError @{Kind = 'tasks'; Id = 'old'} '找不到记录'
     Assert-ContextError @{Id = 'report'} '指定 -Id'
@@ -127,4 +187,4 @@ try {
     }
     Remove-Item -LiteralPath $resolved -Recurse -Force
 }
-'记录检索测试通过，已核对项目隔离、长行摘录、分页、只读和空项目。'
+'记录检索测试通过，已核对项目隔离、标题分页、截断续查、长行摘录、只读和空项目。'

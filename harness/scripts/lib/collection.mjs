@@ -29,6 +29,15 @@ const catalog = {
     scripts: ['outcomes.mjs'],
     files: ['examples/workshop.md','examples/observations.json','tests/outcomes.test.mjs'],
   },
+  paper_en: {
+    skill: 'english-paper',
+    references: ['latex','argument','editing','results','sources','revision','check'],
+    assets: ['paper-notes.md','response.md'],
+    scripts: ['check-paper.mjs','markers.mjs','check-latex.mjs','project-files.mjs'],
+    files: ['tests/manuscript.test.mjs','tests/latex.test.mjs',
+      ...['README.md','original.tex','revised.tex','problem.tex','abstract.txt','sample.bib',
+        'research-note.tex','response.tex','prepare-plos.mjs'].map(name => 'examples/' + name)],
+  },
 };
 
 function publicFiles({skill, references = [], assets = [], scripts = [], files = []}) {

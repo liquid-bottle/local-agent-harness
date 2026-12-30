@@ -11,6 +11,7 @@ const entries = {
   soft_req:'.agents/skills/software-requirements/SKILL.md',
   soft_dev:'.agents/skills/software-engineering/SKILL.md',
   soft_insight:'.agents/skills/software-insight/SKILL.md',
+  paper_en:'.agents/skills/english-paper/SKILL.md',
 };
 
 function put(root,name,text) {
@@ -122,6 +123,20 @@ for (const [id,skill] of Object.entries(skills)) {
     assert.deepEqual(readdirSync(project),[]);
   });
 }
+
+test('论文项目可覆盖独立分册，损坏时不降级到另一份', t => {
+  const {dir,project,independent,config,expect,unavailable} = fixture(t);
+  const id = 'paper_en';
+  put(join(dir,id),entries[id],'合集版');
+  config({paper_en:independent});
+  unavailable(id);
+  const file = put(independent,entries[id],'分册版');
+  expect(id,file,'分册版');
+  const local = put(project,entries[id],'期刊专用');
+  expect(id,local,'期刊专用');
+  put(project,entries[id],' ');
+  unavailable(id);
+});
 
 test('独立来源按项设置，更新立即生效，项目指定的技能优先', t => {
   const {dir,project,independent,config,expect} = fixture(t);

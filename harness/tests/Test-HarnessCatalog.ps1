@@ -70,6 +70,30 @@ try {
     Test-CatalogCase '源目录存在但安装后失效' $skill '共享技能目录' -Content '[文档](../../../README.md)'
     Test-CatalogCase '同一技能根下的相对链接' $skill -Content '[示例](../demo/SKILL.md)'
     Test-CatalogCase '共享资料越界' $skill '共享资料路径' -Content '查 `$H/../outside.md`'
+    $location = '^\.agents/skills/demo/SKILL\.md:'
+    Test-CatalogCase '正文为空' $skill ($location + '5 正文为空。$') -Content ''
+    Test-CatalogCase '正文仅含空白' $skill ($location + '5 正文为空。$') -Content " `t`n `n"
+    Test-CatalogCase '正文只有占位符' $skill ($location + '5 正文含未填写的 TODO 占位符。$') -Content '[TODO: 不应回显]'
+    Test-CatalogCase '多行描述后遗留占位符' $skill ($location + '9 正文含未填写的 TODO 占位符。$') `
+        -Description "|`n  第一行`n  第二行" -Content "# 标题`r`n`r`n  [TODO: 不应回显]  "
+    Test-CatalogCase '正文提到 TODO' $skill -Content '说明 [TODO: 示例]，见 `[TODO: 示例]`。'
+    Test-CatalogCase '占位符后有正文' $skill -Content '[TODO: 示例] 是模板写法。'
+    Test-CatalogCase '同一行提到两个占位符' $skill -Content '[TODO: 示例一] 和 [TODO: 示例二]'
+    $example = @'
+  ````markdown
+```
+[TODO: 示例]
+~~~
+[TODO: 示例]
+`````
+~~~text
+~~~ 仍在示例内
+[TODO: 示例]
+   ~~~
+'@
+    Test-CatalogCase '代码围栏内的示例' $skill -Content $example
+    Test-CatalogCase '代码围栏后的占位符' $skill ($location + '15 正文含未填写的 TODO 占位符。$') `
+        -Content "$example`n[TODO: 不应回显]"
     Test-CatalogCase '别名指向其他目录' 'r1/demo/SKILL.md' $missing
     Test-CatalogCase '未知别名' 'r99/demo/SKILL.md' $missing
     Test-CatalogCase '路径正确但名称错误' $skill $missing -SkillName 'demo-other'
