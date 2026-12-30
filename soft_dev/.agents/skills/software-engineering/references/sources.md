@@ -26,7 +26,8 @@
 | [WCAG 2.2](https://www.w3.org/TR/WCAG22/)、[Playwright](https://playwright.dev/docs/best-practices) | 前端把关键流程落到键盘、焦点、错误恢复和可见结果。不能据此声称全站达标 |
 | [OpenAPI](https://spec.openapis.org/oas/v3.1.1.html)、[HTTP 语义](https://www.rfc-editor.org/rfc/rfc9110.html)、[问题详情](https://www.rfc-editor.org/rfc/rfc9457.html)、[AWS 幂等 API](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) | 复用项目实际协议。区分幂等效果、响应语义和重复意图。示例的资源路径和错误类型属于示例本身 |
 | [Parallel Change](https://martinfowler.com/bliki/ParallelChange.html)、[DORA 数据库变更](https://dora.dev/capabilities/database-change-management/) | 兼容扩展、回填、切换、收缩。另加旧端仍写入、逐键核对和不可逆点 |
-| [Google Engineering Practices](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/looking-for.md)、[实际测试金字塔](https://martinfowler.com/articles/practical-test-pyramid.html) | 按缺陷后果和可观察性选检查。没有固定各层测试比例 |
+| [Google Engineering Practices](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/looking-for.md)、[实际测试金字塔](https://martinfowler.com/articles/practical-test-pyramid.html) | 从调用方检查可读性、复杂度和测试是否真能发现错误。按风险选检查，不设固定测试比例 |
+| [The Wrong Abstraction](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction)、[YAGNI](https://martinfowler.com/bliki/Yagni.html) | 用实际变化判断哪些规则值得共享。推迟没有现实用途的扩展，同时保留能降低当前风险的重构和测试 |
 | [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/)、[Google SRE](https://sre.google/workbook/canarying-releases/) | 把权限、数据暴露和发布风险配上反例与停止条件。按目标服务定义门槛 |
 
 这些页面提供方法和判断条件。报名案例、评判场景、接入检查和项目地图是本项目的示例或建议。引用不意味着依赖相关工具，也不构成上游背书。若引入上游文件或代码，另核所用版本的许可及保留要求。

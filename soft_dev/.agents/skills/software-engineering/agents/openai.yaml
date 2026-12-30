@@ -1,4 +1,4 @@
 interface:
   display_name: "软件工程"
-  short_description: "针对已定功能设计架构和实现，按需做性能分析、独立验收或发布评估"
-  default_prompt: "使用 $software-engineering 在当前项目中实现一个可单独验收的功能，说明复用依据和验证结果。"
+  short_description: "设计架构、实现与重构功能，复用已有能力，按风险验证行为和失败恢复"
+  default_prompt: "使用 $software-engineering 沿用当前项目的结构和已有能力，用简洁的代码实现已定功能，验证正常与失败路径。"
